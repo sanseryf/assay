@@ -17,13 +17,18 @@ regression. Current release: 1.8.0.
 | AS-007 | Medium | Browser ticket labels could claim redaction when raw values were shown; uploaded BOMs and malformed NDJSON boundary records were mishandled. | Ticket labels follow `report.redacted`; uploads preserve BOM; two parseable lines keep a malformed boundary record in the batch. |
 | AS-008 | Medium | HTML exports lacked verdict, label, fingerprint and explicit redaction state. | HTML summary/footer/group cards now carry verdict, label, fingerprint and redaction state. |
 
+## Fixed on main, pending release
+
+| ID | Severity | Finding | Evidence / regression test |
+| --- | --- | --- | --- |
+| AS-009 | High | Geo fingerprints and labels included input ZIP/state values and survived redaction. | Zip-code/state signatures removed; redacted geo finding fingerprint, label, hint and message contain no ZIP. `tests/test_redact.py`. |
+| AS-010 | High | `multipleOf` used binary floats and rejected exact decimal multiples. | Exact `Decimal` validation; `0.3` passes `0.1`, `0.35` fails. `tests/test_schema.py`. |
+| AS-011 | Medium | Offline geo heuristics false-positive on street words and rural routes; city hints contradicted themselves. | Unit-token boundary, rural-route support, city prefix normalization and duplicate suggestion suppression. `tests/test_geo_checks.py`. |
+
 ## Open
 
 | ID | Severity | Finding | Next step |
 | --- | --- | --- | --- |
-| AS-009 | High | Geo fingerprints and labels include the input ZIP value (`geo:...:zip:75071`) and redacted reports preserve it. | Make group signatures payload-free; carry ZIP detail as finding data; add a redaction assertion that no payload scalar appears in fingerprints/labels. |
-| AS-010 | High | `multipleOf` uses binary floats: exact decimal multiples are rejected. | Decimal-aware numeric validation or custom `multipleOf`; add a decimal-grid test. |
-| AS-011 | Medium | Offline geo heuristics false-positive on ordinary street names and rural routes; city hints can contradict themselves. | Anchor unit regex, accept RR/HC forms, expand abbreviations, suppress duplicate preferred-city hints. |
 | AS-012 | Medium | Unescaped path formatting merges distinct keys and JSONPath rejects quoted/dotted keys. | Adopt one escaping convention for display, JSONPath, fingerprints and normalization. |
 | AS-013 | Medium | Browser ticket copy is still a second renderer and does not resolve every `$ref`/expected-value form like the CLI. | Serve one canonical ticket model or complete parity tests across renderers. |
 | AS-014 | Medium | Jira create/update is CLI-only while reports live in the browser. | Decide product boundary; add a guarded browser path or a first-class CLI handoff with labels and bulk push. |

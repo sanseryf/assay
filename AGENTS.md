@@ -8,11 +8,12 @@ Jira output. Switchyard is its sibling service in `../switchyard`.
 
 ```powershell
 uv sync --extra dev --extra api --extra jira
-uv run ruff format --check .
-uv run ruff check .
-uv run mypy
-uv run pytest
+uv run python scripts/verify.py
 ```
+
+`scripts/verify.py` runs formatting, lint, strict mypy and the test suite from any
+shell. The individual commands are `uv run ruff format --check .`, `uv run ruff check .`,
+`uv run mypy` and `uv run pytest`.
 
 - The documentation gate is `tests/test_docs.py`; every module, class and function
   needs a docstring and every module must appear in `docs/MODULES.md`.

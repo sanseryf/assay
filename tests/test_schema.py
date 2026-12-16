@@ -198,3 +198,15 @@ def test_nested_quantifier_pattern_is_rejected() -> None:
 def test_self_referential_ref_becomes_a_finding_instead_of_a_crash() -> None:
     findings = SchemaLayer({"$ref": "#"}).check({}, "p1")
     assert [finding.rule for finding in findings] == ["schema-ref-recursion"]
+
+
+def test_multiple_of_uses_exact_decimal_arithmetic() -> None:
+    schema = {
+        "type": "object",
+        "properties": {"amount": {"type": "number", "multipleOf": 0.1}},
+    }
+    layer = SchemaLayer(schema)
+    assert layer.check({"amount": 0.3}, "p1") == []
+    assert layer.check({"amount": 1.2}, "p1") == []
+    findings = layer.check({"amount": 0.35}, "p1")
+    assert [finding.rule for finding in findings] == ["multipleOf"]

@@ -150,7 +150,11 @@ STATE_NAMES: dict[str, str] = {
 
 _ZIP = re.compile(r"^(\d{5})(?:-(\d{4}))?$")
 _UNIT = re.compile(
-    r"\b(?:APT|APARTMENT|STE|SUITE|UNIT|BLDG|BUILDING|FL|FLOOR|ROOM|RM)\.?\s*#?\s*\w+",
+    r"\b(?:APT|APARTMENT|STE|SUITE|UNIT|BLDG|BUILDING|FL|FLOOR|ROOM|RM)\b\.?\s*#?\s*\w+",
+    re.IGNORECASE,
+)
+_RURAL_ROUTE = re.compile(
+    r"^(?:RR|RURAL ROUTE|HC|HIGHWAY CONTRACT)\s+\d+\s+BOX\s+\w+",
     re.IGNORECASE,
 )
 _PO_BOX = re.compile(r"\b(?:P\.?\s?O\.?\s*BOX|POST\s+OFFICE\s+BOX|PMB)\b", re.IGNORECASE)
@@ -360,7 +364,6 @@ class GeoLayer:
                     f"ZIP is in {info.state}",
                     f"{zip5} belongs to {info.state}; check the state mapping or a swapped field.",
                     payload_id,
-                    signature=f"state:{info.state}",
                     preview_value=state,
                 )
             )
@@ -371,7 +374,7 @@ class GeoLayer:
             if normalized not in accepted:
                 suggestion = closest_match(normalized, accepted)
                 hint = f"USPS preferred is {info.preferred_city_display!r}"
-                if suggestion:
+                if suggestion and suggestion != (info.preferred_city or ""):
                     hint += f"; {suggestion!r} is also acceptable"
                 findings.append(
                     self._finding(
@@ -380,7 +383,6 @@ class GeoLayer:
                         "city is not associated with this ZIP",
                         hint + ".",
                         payload_id,
-                        signature=f"zip:{zip5}",
                         preview_value=city,
                     )
                 )
@@ -408,7 +410,6 @@ class GeoLayer:
                         "county is not associated with this ZIP",
                         f"{zip5} is in {displayed}.",
                         payload_id,
-                        signature=f"zip:{zip5}",
                         preview_value=county,
                     )
                 )
@@ -566,7 +567,6 @@ class GeoLayer:
                 "not a per-record mistake.",
                 payload_id,
                 severity=Severity.WARNING,
-                signature=f"state:{state}",
                 preview_value=state,
             )
             for payload_id, path, observed in self._defaulted
@@ -706,7 +706,8 @@ def _line1_checks(
 
     parts = _parse_address(line1)
     is_po_box = bool(_PO_BOX.search(line1))
-    if parts is not None and "AddressNumber" not in parts and not is_po_box:
+    is_rural = bool(_RURAL_ROUTE.match(line1.strip()))
+    if parts is not None and "AddressNumber" not in parts and not is_po_box and not is_rural:
         findings.append(
             Finding(
                 layer=Layer.GEO,

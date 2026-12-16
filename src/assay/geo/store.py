@@ -98,9 +98,15 @@ class GeoDataError(Exception):
     """The bundled reference database is missing or unreadable."""
 
 
+_CITY_PREFIXES = {"ST": "SAINT", "FT": "FORT", "MT": "MOUNT"}
+
+
 def normalize_city(value: str) -> str:
     """Compare cities without punctuation or extra whitespace: ``Mc Kinney`` == ``MCKINNEY``."""
-    return " ".join(value.upper().replace(".", " ").replace(",", " ").split())
+    tokens = " ".join(value.upper().replace(".", " ").replace(",", " ").split()).split()
+    if tokens and tokens[0] in _CITY_PREFIXES:
+        tokens[0] = _CITY_PREFIXES[tokens[0]]
+    return " ".join(tokens)
 
 
 def normalize_county(value: str) -> str:

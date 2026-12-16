@@ -4,6 +4,23 @@ All notable changes to Assay are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- Geo group signatures and ticket labels no longer include input ZIP or state values.
+  Country-level and city-level mismatches now group by rule and path without carrying
+  payload scalars through redaction.
+- `multipleOf` validates through exact decimal arithmetic, so values such as `0.3`
+  against `0.1` pass while `0.35` fails.
+- Offline geo checks no longer treat common street words (`Stewart`, `Fleet`, `United`,
+  `Stellar`) as unit tokens, accept rural-route `RR`/`HC` addresses, normalize `St.`/
+  `Ft.`/`Mt.` city prefixes, and stop repeating the preferred city in the hint.
+
+### Project layer
+
+- Added `scripts/verify.py` and documented one-command verification in `AGENTS.md`.
+
 ## [1.8.0] - 2026-12-16
 
 ### Performance

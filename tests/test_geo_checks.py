@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from assay.geo.checks import GeoLayer
-from assay.geo.store import ZipStore
+from assay.geo.store import ZipStore, normalize_city
 from assay.models import Layer, Severity
 from assay.pipeline import Pipeline
 from assay.rules import RulesConfig
@@ -76,11 +76,11 @@ def test_unknown_zip(geo_store: ZipStore) -> None:
     assert findings[0].rule == "zip-unknown"
 
 
-def test_zip_state_mismatch_groups_by_state(geo_store: ZipStore) -> None:
+def test_zip_state_mismatch_is_grouped_by_rule_and_path(geo_store: ZipStore) -> None:
     findings = check(geo_store, payload(state="OK"))
     finding = findings[0]
     assert finding.rule == "zip-state"
-    assert finding.signature == "state:TX"
+    assert finding.signature == ""
     assert "TX" in finding.message
 
 
@@ -107,6 +107,33 @@ def test_zip_county_mismatch(geo_store: ZipStore) -> None:
 
 def test_county_spelling_variants_are_accepted(geo_store: ZipStore) -> None:
     assert check(geo_store, payload(county="collin")) == []
+
+
+def test_city_prefix_abbreviations_normalize() -> None:
+    assert normalize_city("St. Louis") == normalize_city("Saint Louis")
+    assert normalize_city("Ft. Worth") == normalize_city("Fort Worth")
+    assert normalize_city("Mt. Pleasant") == normalize_city("Mount Pleasant")
+
+
+def test_common_street_words_are_not_treated_as_unit_tokens(geo_store: ZipStore) -> None:
+    for line1 in ("12 Stewart St", "12 Fleet St", "12 United Rd", "12 Stellar Ave"):
+        findings = check(geo_store, payload(line1=line1))
+        assert not any(finding.rule == "unit-in-line1" for finding in findings), line1
+
+
+def test_rural_route_addresses_are_accepted(geo_store: ZipStore) -> None:
+    for line1 in ("RR 2 Box 5", "HC 60 Box 123"):
+        findings = check(geo_store, payload(line1=line1))
+        assert not any(finding.rule == "missing-street-number" for finding in findings), line1
+
+
+def test_city_suggestion_does_not_repeat_the_preferred_city(geo_store: ZipStore) -> None:
+    finding = next(
+        item for item in check(geo_store, payload(city="Dallas")) if item.rule == "zip-city"
+    )
+    hint = finding.hint or ""
+    assert "USPS preferred is" in hint
+    assert "also acceptable" not in hint
 
 
 def test_full_state_name_is_suggested(geo_store: ZipStore) -> None:

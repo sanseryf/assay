@@ -6,6 +6,7 @@ from assay.loader import Payload
 from assay.pipeline import Pipeline
 from assay.redact import collect_values, scrub_text, shape
 from assay.rules import RulesConfig
+from assay.tickets import ticket_label
 
 
 def test_shapes_for_names_dates_and_numbers() -> None:
@@ -86,3 +87,31 @@ def test_report_json_carries_the_redacted_flag() -> None:
 
     report = Pipeline(redact=True).run([Payload("p1", b'{"zip": 75071}')])
     assert json.loads(to_json(report))["redacted"] is True
+
+
+def test_geo_fingerprints_and_labels_do_not_include_payload_values(geo_store) -> None:  # type: ignore[no-untyped-def]
+    rules = RulesConfig.model_validate(
+        {
+            "geo": {
+                "addresses": [
+                    {
+                        "path": "$.home_address",
+                    }
+                ]
+            }
+        }
+    )
+    report = Pipeline(rules=rules, geo_store=geo_store, redact=True).run(
+        [
+            Payload(
+                "p1",
+                b'{"home_address":{"line1":"123 Main St","city":"Dallas",'
+                b'"state":"TX","zip":"75071"}}',
+            )
+        ]
+    )
+    group = next(item for item in report.groups if item.rule == "zip-city")
+    assert "75071" not in group.fingerprint
+    assert "75071" not in ticket_label(group.fingerprint)
+    assert "75071" not in (group.hint or "")
+    assert "75071" not in group.message

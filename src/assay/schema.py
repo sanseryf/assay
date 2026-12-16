@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import re
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
@@ -21,6 +22,7 @@ from urllib.request import url2pathname
 from jsonschema import Draft202012Validator, FormatChecker
 from jsonschema.exceptions import SchemaError, ValidationError
 from jsonschema.exceptions import best_match as closest_sub_error
+from jsonschema.validators import extend
 from referencing import Registry, Resource
 from referencing.exceptions import NoSuchResource
 from referencing.jsonschema import DRAFT202012
@@ -117,6 +119,32 @@ def _preview_value(value: Any) -> str | None:
     return preview(value)
 
 
+def _exact_multiple_of(
+    validator: Any,
+    divisor: Any,
+    instance: Any,
+    schema: Any,
+) -> Any:
+    """Validate ``multipleOf`` with decimal arithmetic, not binary floats."""
+    if not validator.is_type(instance, "number"):
+        return
+    try:
+        if Decimal(str(instance)) % Decimal(str(divisor)) == 0:
+            return
+    except (InvalidOperation, ZeroDivisionError):
+        pass
+    yield ValidationError(
+        f"{instance!r} is not a multiple of {divisor}",
+        validator="multipleOf",
+        validator_value=divisor,
+        instance=instance,
+        schema=schema,
+    )
+
+
+ExactValidator = extend(Draft202012Validator, {"multipleOf": _exact_multiple_of})
+
+
 class SchemaLayer:
     """Check documents against one compiled JSON Schema."""
 
@@ -150,7 +178,7 @@ class SchemaLayer:
             if base_dir
             else Registry()
         )
-        self.validator = Draft202012Validator(
+        self.validator = ExactValidator(
             schema,
             format_checker=FormatChecker(),
             registry=registry,
