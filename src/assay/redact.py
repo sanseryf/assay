@@ -23,6 +23,7 @@ from .paths import walk
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{4}")
 _SHAPE_HINTS = frozenset({"mojibake", "address-corrected"})
 _MIN_SCRUB_LENGTH = 3
+_DIGITS = str.maketrans("0123456789", "##########")
 
 
 class Scrubber:
@@ -30,25 +31,39 @@ class Scrubber:
 
     Building a replacement per value, per finding, is quadratic in a batch. This
     compiles the longest-first alternation once and maps each match back to its shape.
+    Shapes are computed lazily: most collected values never appear in finding text.
     """
 
     def __init__(self, values: Iterable[str]) -> None:
         """Compile the matcher for values long enough to scrub safely."""
         unique = {value for value in values if len(value) >= _MIN_SCRUB_LENGTH}
-        self._shapes = {value: shape(value) for value in unique}
+        self._shapes: dict[str, str] = {}
+        ordered = sorted(unique, key=len, reverse=True)
+        self._direct = len(ordered) <= 64
+        self._ordered = ordered
         self._pattern = (
-            re.compile(
-                "|".join(re.escape(value) for value in sorted(unique, key=len, reverse=True))
-            )
-            if unique
-            else None
+            None if self._direct else re.compile("|".join(re.escape(value) for value in ordered))
         )
+
+    def _shape_of(self, value: str) -> str:
+        """Return the cached shape for one value."""
+        shaped = self._shapes.get(value)
+        if shaped is None:
+            shaped = shape(value)
+            self._shapes[value] = shaped
+        return shaped
 
     def scrub(self, text: str) -> str:
         """Replace every known value in ``text`` with its shape."""
-        if not text or self._pattern is None:
+        if not text or not self._ordered:
             return text
-        return self._pattern.sub(lambda match: self._shapes[match.group(0)], text)
+        if self._direct:
+            for value in self._ordered:
+                text = text.replace(value, self._shape_of(value))
+            return text
+        if self._pattern is None:
+            return text
+        return self._pattern.sub(lambda match: self._shape_of(match.group(0)), text)
 
 
 def shape(value: Any) -> str:
@@ -63,8 +78,14 @@ def shape(value: Any) -> str:
     if not text:
         return ""
     if _DATE.fullmatch(text) or text.replace("-", "").isdigit():
-        return re.sub(r"\d", "#", text)
-    return re.sub(r"(?<=\w)\w", "*", text)
+        return text.translate(_DIGITS)
+    shaped: list[str] = []
+    previous_word = False
+    for char in text:
+        word = char.isalnum() or char == "_"
+        shaped.append("*" if word and previous_word else char)
+        previous_word = word
+    return "".join(shaped)
 
 
 def collect_values(document: Any) -> set[str]:

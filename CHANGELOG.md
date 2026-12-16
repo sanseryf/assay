@@ -4,6 +4,43 @@ All notable changes to Assay are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.8.0] - 2026-12-16
+
+### Performance
+
+- Redaction no longer scales quadratically: shapes are computed lazily, small per-payload
+  value sets use direct replacement, clean batches skip scrubber construction, and
+  batch hints no longer carry raw payload values. The 10,000-payload redacted demo went
+  from about 63 seconds to 4.6 seconds locally; the 2,000-payload redacted demo is under
+  a second.
+
+### Security and correctness
+
+- Schema nesting is capped and caller-supplied regex patterns are length-limited and
+  reject nested quantifiers. Self-referential `$ref` chains produce a controlled
+  `schema-ref-recursion` finding instead of a recursion crash.
+- Lone UTF-16 surrogates are reported as syntax findings and no longer crash JSON,
+  terminal, HTML, SARIF or ticket output.
+- Batch rule `min_records` now counts distinct payloads, including array paths, and
+  `type_inconsistency` enforces its threshold.
+- A reused `Pipeline` no longer leaks geo batch state between runs.
+- Case-drift and geo defaulted-state messages no longer embed raw payload values.
+
+### UI and reports
+
+- Reports are invalidated when schema, rules or redaction change, and on failed runs.
+  The summary now shows errors, warnings, verdict and redaction mode; HTML exports
+  include the verdict, label, fingerprint and explicit redaction state.
+- Uploaded payloads preserve BOM bytes; batch classification keeps malformed first or
+  last records in the batch instead of collapsing to one payload.
+- Browser ticket labels follow the actual report redaction mode and no longer claim
+  redaction when raw values are shown.
+
+### Project layer
+
+- Added `AGENTS.md` and [docs/FINDINGS.md](docs/FINDINGS.md) so future review passes use
+  the tracked finding ledger instead of rediscovering or repeating fixed work.
+
 ## [1.7.0] - 2026-12-16
 
 ### Security

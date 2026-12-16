@@ -1,0 +1,39 @@
+# Assay findings ledger
+
+This ledger is the durable record of review findings. New reviews add IDs and evidence;
+fixed items keep their ID and move to Fixed so they are not re-reported without a
+regression. Current release: 1.8.0.
+
+## Fixed in 1.8.0
+
+| ID | Severity | Finding | Evidence / regression test |
+| --- | --- | --- | --- |
+| AS-001 | High | Redaction was superlinear and compiled scrubbers for clean payloads. | `demo10k_redact` dropped from about 63 s to 4.6 s; clean 2k redacted about 4.2 s. `Scrubber` caches shapes and avoids regex for small value sets; batch hints no longer carry raw values. |
+| AS-002 | High | Deep, self-referential schemas caused `RecursionError`/500 and caller patterns could trigger catastrophic backtracking. | Schema depth capped at 64; nested-quantifier and overlong patterns rejected at construction; recursive refs become `schema-ref-recursion` findings. Residual: validation still runs in-process without authentication or rate limiting, so process isolation or a killable worker remains a future hardening step. `tests/test_schema.py`. |
+| AS-003 | High | Lone UTF-16 surrogates crashed CLI output/validation paths. | `syntax.py` reports `invalid-unicode`; API still rejects raw text/payload surrogates with 400. `tests/test_syntax.py`, `tests/test_api.py`. |
+| AS-004 | Medium | Batch `min_records` ignored `type_inconsistency` and counted array elements instead of payloads. | All batch finalizers count distinct payload IDs. `tests/test_setup.py`. |
+| AS-005 | Medium | A reused `Pipeline` leaked geo batch findings into the next run. | `Pipeline.run` creates fresh setup/geo state. `tests/test_pipeline.py`. |
+| AS-006 | Medium | Browser report state was not bound to schema/rules/redaction; stale or unredacted reports could be downloaded. | Schema, rules and redaction changes invalidate the report; failed runs clear it; summary shows verdict and redaction mode. |
+| AS-007 | Medium | Browser ticket labels could claim redaction when raw values were shown; uploaded BOMs and malformed NDJSON boundary records were mishandled. | Ticket labels follow `report.redacted`; uploads preserve BOM; two parseable lines keep a malformed boundary record in the batch. |
+| AS-008 | Medium | HTML exports lacked verdict, label, fingerprint and explicit redaction state. | HTML summary/footer/group cards now carry verdict, label, fingerprint and redaction state. |
+
+## Open
+
+| ID | Severity | Finding | Next step |
+| --- | --- | --- | --- |
+| AS-009 | High | Geo fingerprints and labels include the input ZIP value (`geo:...:zip:75071`) and redacted reports preserve it. | Make group signatures payload-free; carry ZIP detail as finding data; add a redaction assertion that no payload scalar appears in fingerprints/labels. |
+| AS-010 | High | `multipleOf` uses binary floats: exact decimal multiples are rejected. | Decimal-aware numeric validation or custom `multipleOf`; add a decimal-grid test. |
+| AS-011 | Medium | Offline geo heuristics false-positive on ordinary street names and rural routes; city hints can contradict themselves. | Anchor unit regex, accept RR/HC forms, expand abbreviations, suppress duplicate preferred-city hints. |
+| AS-012 | Medium | Unescaped path formatting merges distinct keys and JSONPath rejects quoted/dotted keys. | Adopt one escaping convention for display, JSONPath, fingerprints and normalization. |
+| AS-013 | Medium | Browser ticket copy is still a second renderer and does not resolve every `$ref`/expected-value form like the CLI. | Serve one canonical ticket model or complete parity tests across renderers. |
+| AS-014 | Medium | Jira create/update is CLI-only while reports live in the browser. | Decide product boundary; add a guarded browser path or a first-class CLI handoff with labels and bulk push. |
+| AS-015 | Medium | Docs/tests are not run in a browser in CI; architecture and module-map references still drift. | Add browser bundle and link/command checks; close docs issues found in the month review. |
+| AS-016 | Low | Schema `$id` breaks sibling-file resolution and is only documented. | Document or provide an explicit rebase/root option. |
+| AS-017 | High | The 10,000 clean typical-payload target measured about 20.9 seconds against a documented under-10-second target; per-character string checks dominate. | Add ASCII/control/mixed-script fast paths or state a corrected performance budget with a 10k x 5KB benchmark. |
+
+## Review protocol
+
+1. Read this file before reviewing. Do not re-report a fixed ID without a reproduction.
+2. Put probes and full reports under the workspace `_scratch/` directory.
+3. Add new findings with severity, file:line, evidence, recommendation, confidence and
+   effort. Update status when a fix ships.

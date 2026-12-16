@@ -311,11 +311,15 @@ class SetupLayer:
     def _finalize_constant(self, rule: ConstantSmellRule) -> list[Finding]:
         """Emit a constant-smell finding from collected values."""
         observations = self._constant_values[rule.id]
-        if len(observations) < rule.min_records:
+        payload_ids = {payload_id for payload_id, _, _ in observations}
+        if len(payload_ids) < rule.min_records:
             return []
         counts = Counter(_scalar_key(value) for _, _, value in observations)
-        common, count = counts.most_common(1)[0]
-        share = count / len(observations)
+        common, _ = counts.most_common(1)[0]
+        matching_payloads = {
+            payload_id for payload_id, _, value in observations if _scalar_key(value) == common
+        }
+        share = len(matching_payloads) / len(payload_ids)
         if share < rule.threshold:
             return []
         findings: list[Finding] = []
@@ -326,7 +330,7 @@ class SetupLayer:
                 self._finding(
                     rule,
                     path,
-                    f"{share:.0%} of records share one value",
+                    f"{share:.0%} of payloads share one value",
                     payload_id,
                     hint=rule.hint
                     or "a constant across records usually means the field is unmapped "
@@ -339,7 +343,8 @@ class SetupLayer:
     def _finalize_case(self, rule: CaseDriftRule) -> list[Finding]:
         """Emit case-drift findings from collected case values."""
         observations = self._case_values[rule.id]
-        if len(observations) < rule.min_records:
+        payload_ids = {payload_id for payload_id, _, _ in observations}
+        if len(payload_ids) < rule.min_records:
             return []
         by_folded: dict[str, list[Observation]] = defaultdict(list)
         for payload_id, path, value in observations:
@@ -360,7 +365,7 @@ class SetupLayer:
                         "case differs from the rest of the batch",
                         payload_id,
                         hint=rule.hint
-                        or f"the batch predominantly uses {majority!r}; make the field consistent.",
+                        or "the batch is not case-consistent; make the field consistent.",
                         preview_value=value,
                     )
                 )
@@ -368,8 +373,17 @@ class SetupLayer:
 
     def _finalize_types(self, rule: TypeInconsistencyRule) -> list[Finding]:
         """Emit type-inconsistency findings from observed types."""
+        observations = self._type_values[rule.id]
+        payload_ids = {
+            payload_id
+            for by_type in observations.values()
+            for items in by_type.values()
+            for payload_id, _, _ in items
+        }
+        if len(payload_ids) < rule.min_records:
+            return []
         findings: list[Finding] = []
-        for _, by_type in self._type_values[rule.id].items():
+        for _, by_type in observations.items():
             if "string" not in by_type:
                 continue
             numeric = [kind for kind in by_type if kind in {"integer", "number"}]

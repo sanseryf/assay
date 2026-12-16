@@ -96,6 +96,15 @@ class _Scan:
     unterminated_string: int | None = None
 
 
+def _has_surrogates(value: Any) -> bool:
+    """True when a parsed document contains an unpaired UTF-16 surrogate."""
+    try:
+        rendered = json.dumps(value, ensure_ascii=False)
+    except (TypeError, ValueError, RecursionError):
+        return False
+    return any(0xD800 <= ord(char) <= 0xDFFF for char in rendered)
+
+
 def analyze(raw: bytes, payload_id: str = "") -> SyntaxResult:
     """Decode, detect, and parse one payload."""
     text, encoding_finding = _decode(raw, payload_id)
@@ -149,6 +158,20 @@ def analyze(raw: bytes, payload_id: str = "") -> SyntaxResult:
                 "nesting too deep to parse",
                 payload_id,
                 hint="flatten the payload; the parser, not Assay, hit its stack limit.",
+            )
+        )
+        return SyntaxResult(findings=findings, text=text, ok=False)
+
+    if _has_surrogates(document):
+        findings.append(
+            Finding(
+                layer=Layer.SYNTAX,
+                rule="invalid-unicode",
+                severity=Severity.ERROR,
+                path="$",
+                message="string contains an unpaired UTF-16 surrogate",
+                hint="replace the \\uD800-style escape with valid Unicode or remove it.",
+                payload_id=payload_id,
             )
         )
         return SyntaxResult(findings=findings, text=text, ok=False)

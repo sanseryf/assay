@@ -19,7 +19,7 @@ from urllib.parse import unquote, urlparse
 from urllib.request import url2pathname
 
 from jsonschema import Draft202012Validator, FormatChecker
-from jsonschema.exceptions import ValidationError
+from jsonschema.exceptions import SchemaError, ValidationError
 from jsonschema.exceptions import best_match as closest_sub_error
 from referencing import Registry, Resource
 from referencing.exceptions import NoSuchResource
@@ -38,6 +38,41 @@ from .paths import format_path, join
 
 _QUOTED = re.compile(r"'([^']+)'")
 _REQUIRED = re.compile(r"'([^']+)' is a required property")
+_NESTED_QUANTIFIER = re.compile(r"\((?:[^()]|\([^()]*\))*[+*][^()]*\)\s*(?:[+*]|\{\d+(?:,\d*)?\})")
+MAX_SCHEMA_DEPTH = 64
+MAX_PATTERN_LENGTH = 200
+
+
+def _check_schema_guards(schema: dict[str, Any]) -> None:
+    """Reject schemas that are too deep or carry obvious regex hazards."""
+    stack: list[tuple[Any, int]] = [(schema, 1)]
+    while stack:
+        value, depth = stack.pop()
+        if depth > MAX_SCHEMA_DEPTH:
+            raise SchemaError(f"schema nesting exceeds {MAX_SCHEMA_DEPTH} levels")
+        if isinstance(value, dict):
+            patterns: list[str] = []
+            pattern = value.get("pattern")
+            if isinstance(pattern, str):
+                patterns.append(pattern)
+            pattern_properties = value.get("patternProperties")
+            if isinstance(pattern_properties, dict):
+                patterns.extend(str(key) for key in pattern_properties)
+            for candidate in patterns:
+                if len(candidate) > MAX_PATTERN_LENGTH:
+                    raise SchemaError(f"schema pattern exceeds {MAX_PATTERN_LENGTH} characters")
+                if _NESTED_QUANTIFIER.search(candidate):
+                    raise SchemaError(
+                        "schema pattern uses nested quantifiers; rewrite it without "
+                        "catastrophic backtracking"
+                    )
+                try:
+                    re.compile(candidate)
+                except re.error as exc:
+                    raise SchemaError(f"schema pattern is not valid: {exc}") from exc
+            stack.extend((child, depth + 1) for child in value.values())
+        elif isinstance(value, list):
+            stack.extend((child, depth + 1) for child in value)
 
 
 def _file_retriever(base_dir: Path) -> Any:
@@ -98,11 +133,15 @@ class SchemaLayer:
         directory). It is deliberately off for the HTTP API: a request schema must not
         be able to make the server read arbitrary local files.
         """
-        Draft202012Validator.check_schema(schema)
-        self.schema = schema
-        self.schema_id = schema_id
         # Compiled once and reused for every payload in a batch: compiling a
         # validator walks and resolves the whole schema.
+        _check_schema_guards(schema)
+        try:
+            Draft202012Validator.check_schema(schema)
+        except RecursionError as exc:
+            raise SchemaError("schema nesting exceeds the supported depth") from exc
+        self.schema = schema
+        self.schema_id = schema_id
         # Always pass an explicit registry. With none, jsonschema falls back to a
         # remote-aware registry that can fetch http(s) and file refs; the HTTP API
         # must never do that. The CLI opts into local files through base_dir.
@@ -119,7 +158,20 @@ class SchemaLayer:
 
     def check(self, document: Any, payload_id: str = "") -> list[Finding]:
         """Every violation in the document, ordered by path for stable reports."""
-        errors = self.validator.iter_errors(document)
+        try:
+            errors = list(self.validator.iter_errors(document))
+        except RecursionError:
+            return [
+                Finding(
+                    layer=Layer.SCHEMA,
+                    rule="schema-ref-recursion",
+                    severity=Severity.ERROR,
+                    path="$",
+                    message="schema $ref recursion exceeded the supported depth",
+                    hint="replace a self-referential or mutually recursive $ref with a bounded schema.",
+                    payload_id=payload_id,
+                )
+            ]
         findings: list[Finding] = []
         for error in errors:
             findings.extend(self._findings(error, payload_id))

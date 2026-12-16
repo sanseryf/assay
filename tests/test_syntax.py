@@ -132,3 +132,21 @@ def test_valid_json_with_awkward_values_round_trips() -> None:
     result = analyze(json.dumps(document).encode(), "p1")
     assert result.ok
     assert result.document == document
+
+
+def test_lone_surrogate_is_reported_as_a_syntax_finding() -> None:
+    result = analyze(b'{"name": "\\ud800"}', "p1")
+    assert not result.ok
+    assert result.findings[-1].rule == "invalid-unicode"
+    assert "surrogate" in result.findings[-1].message
+
+
+def test_lone_surrogate_does_not_crash_cli_json(tmp_path, capsys) -> None:  # type: ignore[no-untyped-def]
+    payload = tmp_path / "bad.json"
+    payload.write_bytes(b'{"name": "\\ud800"}')
+    schema = tmp_path / "schema.json"
+    schema.write_text('{"type": "object"}', encoding="utf-8")
+    from assay.cli import run
+
+    assert run(["check", str(payload), "--schema", str(schema), "--format", "json"]) == 2
+    assert "invalid-unicode" in capsys.readouterr().out

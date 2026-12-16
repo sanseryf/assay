@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import json
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -212,6 +213,56 @@ def test_duplicate_keys_are_detected_during_parsing() -> None:
     result = analyze(b'{"a": 1, "a": 2, "nested": {"b": 3, "b": 4}}')
     assert result.ok
     assert result.duplicate_keys == [("a", "a"), ("nested.b", "b")]
+
+
+def test_pipeline_run_does_not_leak_batch_geo_state(geo_store) -> None:  # type: ignore[no-untyped-def]
+    from assay.rules import RulesConfig
+
+    rules = RulesConfig.model_validate(
+        {
+            "geo": {
+                "addresses": [
+                    {
+                        "path": "$.members[*].home_address",
+                        "household_key": "$.members[*].household_id",
+                    }
+                ]
+            }
+        }
+    )
+    pipeline = Pipeline(rules=rules, geo_store=geo_store)
+    address = {
+        "line1": "123 Main St",
+        "city": "MCKINNEY",
+        "state": "TX",
+        "zip": "75071",
+    }
+    other = {**address, "line1": "9 Other Rd"}
+    first = pipeline.run(
+        [
+            Payload(
+                "p1",
+                json.dumps(
+                    {
+                        "members": [
+                            {"household_id": "H1", "home_address": address},
+                            {"household_id": "H1", "home_address": other},
+                        ]
+                    }
+                ).encode(),
+            )
+        ]
+    )
+    second = pipeline.run(
+        [
+            Payload(
+                "p2",
+                json.dumps({"members": [{"household_id": "H2", "home_address": address}]}).encode(),
+            )
+        ]
+    )
+    assert any(group.rule == "household-address" for group in first.groups)
+    assert not any(group.rule == "household-address" for group in second.groups)
 
 
 def test_pipeline_reports_duplicate_keys() -> None:

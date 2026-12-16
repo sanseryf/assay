@@ -2,11 +2,11 @@
 
 > A JSON payload error identifier. Assay takes one payload or ten thousand, runs them through layered checks (syntax, schema, setup rules, string quality, and geographic validation), then **groups every error by root cause** so you fix one mapping instead of reading 4,000 identical failures.
 
-> **Implementation status (v1.7).** This document is the target design and the record
+> **Implementation status (v1.8).** This document is the target design and the record
 > of how it was built. **Milestones M1–M7 are built, tested and shipped:** syntax,
 > schema, setup rules, string quality, offline geography, opt-in USPS verification,
 > grouping, redaction, HTML/SARIF, the HTTP API and web UI, tickets and Jira, and
-> Docker. **M8 is built in the separate Switchyard project** (v0.6.2): signed ingest,
+> Docker. **M8 is built in the separate Switchyard project** (v0.7.0): signed ingest,
 > routing, retries and a DLQ that stores the grouped report. The README is the user
 > guide; [docs/MODULES.md](docs/MODULES.md) maps modules to the sections that explain
 > them.
@@ -357,9 +357,8 @@ classDiagram
     Finding --> Layer
 ```
 
-Implemented in `src/assay/models.py` as frozen dataclasses. `Report.redacted` is the
-one field that does not exist yet: redaction is M7, and the code does not pretend
-otherwise.
+Implemented in `src/assay/models.py` as frozen dataclasses. `Report.redacted` records
+whether values were shaped before serialization.
 
 ---
 
@@ -463,9 +462,10 @@ sequenceDiagram
 batch; findings stream into the grouper instead of being held per payload; batch
 rules observe each payload as it passes rather than retaining it. NDJSON is streamed
 one record at a time under the byte cap, and every batch collector has a fixed
-observation cap. Redaction compiles one matcher per batch instead of rebuilding a
-replacement per value per finding. A process pool for very large batches and groups
-merged across workers by fingerprint remain future work.
+observation cap. Redaction computes shapes lazily, avoids regex compilation for small
+per-payload value sets, skips scrubbers on clean payloads, and keeps raw values out of
+batch hints. A process pool for very large batches and groups merged across workers by
+fingerprint remain future work.
 
 - Target: 10,000 typical payloads (~5 KB each) in under 10 seconds on a laptop.
 
@@ -502,7 +502,7 @@ The golden snapshot is part of `pytest`, and the Docker build joins CI with M7.
 | M5 | Geographic (offline) | Bundled ZIP DB; ZIP format, ZIP↔state/city/county, PO Box and military checks; batch geo smells | **built and tested** |
 | M6 | Geographic (online) | `--verify` with USPS Addresses API, OAuth, caching, rate limiting | **built; live calls need credentials** |
 | M7 | Interfaces | JSON/HTML/SARIF output, `--redact`, FastAPI endpoint, paste-in web UI | **built** |
-| M8 | Switchyard stage | DLQ entries carry grouped reports | **built in the separate Switchyard project (v0.6.2)** |
+| M8 | Switchyard stage | DLQ entries carry grouped reports | **built in the separate Switchyard project (v0.7.0)** |
 
 ---
 

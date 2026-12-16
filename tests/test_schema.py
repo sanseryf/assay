@@ -180,3 +180,21 @@ def test_min_length_reports_the_limit() -> None:
     findings = layer().check({"members": [member(first_name="")]}, "p1")
     assert findings[0].message == "shorter than 1 characters"
     assert findings[0].signature == "minLength:1"
+
+
+def test_deep_schema_is_rejected_before_validation() -> None:
+    schema: dict[str, object] = {"type": "string"}
+    for _ in range(70):
+        schema = {"type": "object", "properties": {"nested": schema}}
+    with pytest.raises(SchemaError, match="nesting"):
+        SchemaLayer(schema)
+
+
+def test_nested_quantifier_pattern_is_rejected() -> None:
+    with pytest.raises(SchemaError, match="nested quantifiers"):
+        SchemaLayer({"type": "string", "pattern": "^(a+)+$"})
+
+
+def test_self_referential_ref_becomes_a_finding_instead_of_a_crash() -> None:
+    findings = SchemaLayer({"$ref": "#"}).check({}, "p1")
+    assert [finding.rule for finding in findings] == ["schema-ref-recursion"]

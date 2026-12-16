@@ -6,7 +6,7 @@
 > every error at once, pins each finding to a path, and groups the findings by root cause.
 > You fix one mapping instead of reading 4,000 identical failures.
 
-**Status: v1.7. Milestones M1–M7 are built and tested.** Syntax, schema, setup rules,
+**Status: v1.8. Milestones M1–M7 are built and tested.** Syntax, schema, setup rules,
 string quality, offline geography, USPS verification (opt-in), redaction, HTML/SARIF
 reports, a web UI with a CodeMirror editor, ticket generation and Jira Cloud
 create/update, an HTTP API, and a Docker image. The Switchyard validation stage (M8)
@@ -603,7 +603,7 @@ section that explains it, and to its tests. Every module, class and function in
 - **USPS verification is tested against mocked responses**, not against the live API in
   this repository's CI. Live behaviour depends on your credentials and USPS availability.
 - **The Switchyard validation stage (M8) lives in a separate project** (Switchyard
-  v0.6.2); this repository ships the HTTP API it calls.
+  v0.7.0); this repository ships the HTTP API it calls.
 - PO-box-only and "unique" ZIP types are not known without USPS-licensed data, so a
   residential check catches a written PO Box but not a ZIP that only serves them.
 - Redaction shapes values and scrubs them from hints, but it is not a guarantee about
@@ -614,6 +614,9 @@ section that explains it, and to its tests. Every module, class and function in
   per-rule path exclusions.
 - The full JSON Schema vocabulary is not mapped: keywords outside the list above fall
   back to jsonschema's own message with a generic hint.
+- Schemas deeper than 64 levels and patterns with nested quantifiers or over 200
+  characters are rejected to keep validation bounded; a self-referential ref becomes a
+  finding rather than a crash.
 - External `$ref` targets are not fetched; the CLI resolves local file refs confined to
   the schema's directory, and the HTTP API rejects unresolved refs with `400`.
 - A schema `$id` changes the base URI for relative refs per JSON Schema; sibling-file

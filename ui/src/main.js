@@ -262,6 +262,7 @@ function splitPayloads(text) {
     const segments = [];
     let offset = 0;
     let index = 0;
+    let validLines = 0;
     for (const raw of text.split("\n")) {
       const line = raw.replace(/\r$/, "");
       const start = offset;
@@ -273,6 +274,7 @@ function splitPayloads(text) {
       let parsed = true;
       try {
         value = JSON.parse(line);
+        validLines += 1;
       } catch (error) {
         parsed = false;
       }
@@ -285,13 +287,10 @@ function splitPayloads(text) {
         parsed
       });
     }
-    // NDJSON needs a parseable first and last line. A truncated pretty-printed
-    // array or object otherwise looks like several payloads and hides the real error.
-    if (
-      segments.length > 1 &&
-      segments[0].parsed &&
-      segments[segments.length - 1].parsed
-    ) {
+    // Two independently parseable lines are the minimum evidence of a batch.
+    // A malformed first or last line must still stay in that batch rather than
+    // collapsing every record into one document.
+    if (segments.length > 1 && validLines >= 2) {
       return segments;
     }
     return [
@@ -494,6 +493,7 @@ function plural(count, singular) {
 
 function renderSummary(report) {
   const elapsed = report.duration_ms < 1 ? "<1 ms" : report.duration_ms + " ms";
+  const verdict = report.errors ? "FAIL" : report.warnings ? "WARN" : "PASS";
   const stat = (label, value, modifier) => {
     const box = node("div", "stat" + (modifier ? " " + modifier : ""));
     box.appendChild(node("dt", null, label));
@@ -503,9 +503,12 @@ function renderSummary(report) {
   elements.summary.replaceChildren(
     stat("Payloads", report.payloads_scanned),
     stat("Clean", report.payloads_clean, "clean"),
-    stat("Findings", report.findings_total, report.errors ? "error" : ""),
+    stat("Errors", report.errors || 0, report.errors ? "error" : ""),
+    stat("Warnings", report.warnings || 0, report.warnings ? "warning" : ""),
     stat("Groups", report.groups.length),
-    stat("Time", elapsed)
+    stat("Verdict", verdict, report.errors ? "error" : report.warnings ? "warning" : "clean"),
+    stat("Time", elapsed),
+    stat("Values", report.redacted ? "redacted" : "NOT redacted")
   );
 }
 
@@ -624,13 +627,13 @@ function groupCard(group, index, largestImpact) {
 
   const markdown = node("button", "link", "Copy MD");
   markdown.type = "button";
-  markdown.title = "Copy a Markdown ticket, redacted";
+  markdown.title = "Copy a Markdown ticket, " + (state.report?.redacted ? "redacted" : "NOT redacted");
   markdown.addEventListener("click", () => copyTicket(group, "markdown"));
   actions.appendChild(markdown);
 
   const jira = node("button", "link", "Copy Jira");
   jira.type = "button";
-  jira.title = "Copy Jira wiki markup, redacted";
+  jira.title = "Copy Jira wiki markup, " + (state.report?.redacted ? "redacted" : "NOT redacted");
   jira.addEventListener("click", () => copyTicket(group, "jira"));
   actions.appendChild(jira);
 
@@ -757,9 +760,16 @@ function renderReport(report, segments, request) {
       " clean, " +
       findings +
       (findings === 1 ? " finding" : " findings") +
-      ".",
+      ". Values " +
+      (report.redacted ? "redacted." : "NOT redacted."),
     ""
   );
+}
+
+function invalidateReport() {
+  if (!state.report) return;
+  clearReport();
+  setStatus("Inputs changed. Run the check again.", "");
 }
 
 function clearReport() {
@@ -859,6 +869,7 @@ async function run() {
       " in this run. Click a group to jump to its spot in the payload.";
     return report;
   } catch (error) {
+    clearReport();
     setStatus(error.message, "error");
   } finally {
     elements.run.disabled = false;
@@ -939,16 +950,16 @@ function shape(value) {
   return text[0] + "*".repeat(Math.max(3, text.length - 1));
 }
 
-function buildMinimal(value, parts) {
-  if (!parts.length) return shape(value);
+function buildMinimal(value, parts, rawLeaf = false) {
+  if (!parts.length) return rawLeaf ? value : shape(value);
   const [part, ...rest] = parts;
   if (part.key !== undefined) {
-    return { [part.key]: buildMinimal(value?.[part.key], rest) };
+    return { [part.key]: buildMinimal(value?.[part.key], rest, rawLeaf) };
   }
   if (part.wildcard) {
-    return [buildMinimal(Array.isArray(value) ? value[0] : undefined, rest)];
+    return [buildMinimal(Array.isArray(value) ? value[0] : undefined, rest, rawLeaf)];
   }
-  return [buildMinimal(Array.isArray(value) ? value[part.index] : undefined, rest)];
+  return [buildMinimal(Array.isArray(value) ? value[part.index] : undefined, rest, rawLeaf)];
 }
 
 function firstRecordFor(group) {
@@ -966,8 +977,9 @@ function minimalRepro(group) {
   if (!segment || segment.value === undefined) return "{}";
   const path = occurrence?.path || group.path;
   const parts = parsePath(path);
-  if (!parts.length) return JSON.stringify(shape(segment.value));
-  return JSON.stringify(buildMinimal(segment.value, parts), null, 2);
+  const raw = !state.report?.redacted;
+  if (!parts.length) return JSON.stringify(raw ? segment.value : shape(segment.value));
+  return JSON.stringify(buildMinimal(segment.value, parts, raw), null, 2);
 }
 
 function schemaAt(schema, parts) {
@@ -1008,15 +1020,16 @@ function ticketLabel(group) {
 function ticketADF(group) {
   const label = ticketLabel(group);
   const { occurrence } = firstRecordFor(group);
-  const actual = shape(occurrence?.value_preview || "");
+  const actual = occurrence?.value_preview || "";
   const expected = expectedText(group) || "see the message above";
+  const mode = state.report?.redacted ? "redacted" : "not redacted";
   const rows = [
     ["Path", occurrence?.path || group.path],
     ["Layer", group.layer],
     ["Severity", group.severity],
     ["Affected", plural(group.payloads_affected, "payload") + ", " + plural(countFor(group), "finding")],
     ["Expected", expected],
-    ["Actual", actual + " (redacted)"],
+    ["Actual", actual + " (" + mode + ")"],
     ["Fix", group.hint || "See the path above."],
     ["Fingerprint", group.fingerprint],
     ["Label", label]
@@ -1056,16 +1069,17 @@ function ticketText(group, format) {
   const label = ticketLabel(group);
   const { segment, occurrence } = firstRecordFor(group);
   const path = occurrence?.path || group.path;
-  const actual = shape(occurrence?.value_preview || "");
+  const actual = occurrence?.value_preview || "";
   const expected = expectedText(group) || "see the message above";
   const repro = minimalRepro(group);
+  const mode = state.report?.redacted ? "redacted" : "not redacted";
   const lines = [
     ["Path", path],
     ["Layer", group.layer],
     ["Severity", group.severity],
     ["Affected", plural(group.payloads_affected, "payload") + ", " + plural(countFor(group), "finding")],
     ["Expected", expected],
-    ["Actual", actual + " (redacted)"],
+    ["Actual", actual + " (" + mode + ")"],
     ["Fix", group.hint || "See the path above."],
     ["Fingerprint", group.fingerprint],
     ["Label", label]
@@ -1102,7 +1116,11 @@ function ticketText(group, format) {
     repro,
     "```",
     "",
-    "_Values are redacted by default. Label this issue `" + label + "`._"
+    "_Values are " +
+      (state.report?.redacted ? "redacted" : "NOT redacted") +
+      ". Label this issue `" +
+      label +
+      "`._"
   ].join("\n");
 }
 
@@ -1118,25 +1136,38 @@ async function copyTicket(group, format) {
   );
 }
 
-function wireFile(buttonId, inputId, apply) {
+function wireFile(buttonId, inputId, apply, preserveBom = false) {
   const button = document.getElementById(buttonId);
   const input = document.getElementById(inputId);
   button.addEventListener("click", () => input.click());
   input.addEventListener("change", () => {
     const file = input.files && input.files[0];
-    if (file) loadFile(file, apply);
+    if (file) loadFile(file, apply, preserveBom);
     input.value = "";
   });
 }
 
-function loadFile(file, apply) {
+function loadFile(file, apply, preserveBom = false) {
   const reader = new FileReader();
-  reader.onload = () => apply(String(reader.result), file);
+  reader.onload = () => {
+    const bytes = new Uint8Array(reader.result);
+    let text = new TextDecoder("utf-8").decode(bytes);
+    if (
+      preserveBom &&
+      bytes.length >= 3 &&
+      bytes[0] === 0xef &&
+      bytes[1] === 0xbb &&
+      bytes[2] === 0xbf
+    ) {
+      text = "\ufeff" + text;
+    }
+    apply(text, file);
+  };
   reader.onerror = () => setStatus("Could not read " + file.name + ".", "error");
-  reader.readAsText(file);
+  reader.readAsArrayBuffer(file);
 }
 
-function wireDrop(zone, apply) {
+function wireDrop(zone, apply, preserveBom = false) {
   ["dragenter", "dragover"].forEach((name) => {
     zone.addEventListener(name, (event) => {
       event.preventDefault();
@@ -1151,7 +1182,7 @@ function wireDrop(zone, apply) {
   });
   zone.addEventListener("drop", (event) => {
     const file = event.dataTransfer?.files?.[0];
-    if (file) loadFile(file, apply);
+    if (file) loadFile(file, apply, preserveBom);
   });
 }
 
@@ -1246,22 +1277,29 @@ document.addEventListener("keydown", (event) => {
 });
 
 wireTheme();
-wireFile("upload-payloads", "payload-file", applyPayloadText);
+wireFile("upload-payloads", "payload-file", applyPayloadText, true);
 wireFile("upload-schema", "schema-file", (text, file) => {
   elements.schema.value = text;
+  invalidateReport();
   setStatus(file.name + " loaded as the schema.", "");
 });
 wireFile("upload-rules", "rules-file", (text, file) => {
   elements.rules.value = text;
+  invalidateReport();
   setStatus(file.name + " loaded as the rules.", "");
 });
-wireDrop(elements.editorShell, applyPayloadText);
+wireDrop(elements.editorShell, applyPayloadText, true);
 wireDrop(elements.schema, (text) => {
   elements.schema.value = text;
+  invalidateReport();
 });
 wireDrop(elements.rules, (text) => {
   elements.rules.value = text;
+  invalidateReport();
 });
+elements.schema.addEventListener("input", invalidateReport);
+elements.rules.addEventListener("input", invalidateReport);
+elements.redact.addEventListener("change", invalidateReport);
 
 if (new URLSearchParams(window.location.search).has("sample")) {
   const params = new URLSearchParams(window.location.search);

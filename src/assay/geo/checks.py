@@ -561,7 +561,7 @@ class GeoLayer:
             self._finding(
                 "defaulted-state",
                 path,
-                f"{share:.0%} of ZIP-state mismatches use {state}",
+                f"{share:.0%} of ZIP-state mismatches use the same state",
                 "that usually means the state is hard-coded or defaulted upstream, "
                 "not a per-record mistake.",
                 payload_id,

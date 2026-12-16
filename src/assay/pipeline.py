@@ -73,7 +73,6 @@ class Pipeline:
         self.rules = rules or RulesConfig()
         self.limits = limits or Limits()
         self.redact = redact
-        self._values: set[str] = set()
         self._geo_store = geo_store
         self._verifier: UspsVerifier | None = None
         if self.rules.geo.active and self.rules.geo.verify.enabled:
@@ -91,12 +90,17 @@ class Pipeline:
         """Check every payload, then group the batch."""
         started = time.perf_counter()
         setup = SetupLayer(self.rules)
+        geo = (
+            GeoLayer(self.rules.geo, self._geo_store, self._verifier)
+            if self.rules.geo.active
+            else None
+        )
         findings: list[Finding] = []
         scanned = clean = 0
 
         for payload in payloads:
             scanned += 1
-            checked = self._check_one(payload, setup, self.geo_layer)
+            checked = self._check_one(payload, setup, geo)
             if checked.findings:
                 findings.extend(checked.findings)
             else:
@@ -105,11 +109,11 @@ class Pipeline:
                 setup.observe(checked.document, payload.payload_id)
 
         batch: list[Finding] = list(setup.finalize())
-        if self.geo_layer is not None:
-            batch.extend(self.geo_layer.finalize())
-        if self.redact:
-            batch_scrubber = Scrubber(self._values)
-            batch = [redact_finding(finding, batch_scrubber) for finding in batch]
+        if geo is not None:
+            batch.extend(geo.finalize())
+        if self.redact and batch:
+            empty = Scrubber(())
+            batch = [redact_finding(finding, empty) for finding in batch]
         findings.extend(batch)
         return Report(
             payloads_scanned=scanned,
@@ -181,9 +185,8 @@ class Pipeline:
             )
         if geo is not None:
             findings.extend(geo.check(result.document, payload.payload_id))
-        if self.redact:
+        if self.redact and findings:
             values = collect_values(result.document)
-            self._values.update(values)
             scrubber = Scrubber(values)
             findings = [redact_finding(finding, scrubber) for finding in findings]
         return PayloadCheck(findings, result.document)

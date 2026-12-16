@@ -224,7 +224,7 @@ def test_case_drift_flags_the_minority_forms() -> None:
     findings = batch_findings(rules, documents)
     assert len(findings) == 2
     assert {finding.value_preview for finding in findings} == {"employee", "Employee"}
-    assert "EMPLOYEE" in (findings[0].hint or "")
+    assert "case-consistent" in (findings[0].hint or "")
 
 
 def test_duplicate_records_are_reported_once_per_extra_occurrence() -> None:
@@ -271,6 +271,45 @@ def test_type_inconsistency_flags_numbers_next_to_strings() -> None:
 def test_type_inconsistency_ignores_uniform_fields() -> None:
     rules = [{"id": "zip-type", "kind": "type_inconsistency", "paths": ["$.members[*].zip"]}]
     documents = [{"members": [{"zip": "75071"}]} for _ in range(6)]
+    assert batch_findings(rules, documents) == []
+
+
+def test_batch_thresholds_count_payloads_not_array_elements() -> None:
+    rules = [
+        {
+            "id": "constant",
+            "kind": "constant_smell",
+            "path": "$.members[*].hire_date",
+            "threshold": 0.95,
+            "min_records": 5,
+        },
+        {
+            "id": "types",
+            "kind": "type_inconsistency",
+            "paths": ["$.members[*].zip"],
+            "min_records": 3,
+        },
+    ]
+    documents = [
+        {"members": [{"hire_date": "1900-01-01", "zip": 7030} for _ in range(5)]},
+        {"members": [{"hire_date": "1900-01-01", "zip": 7031} for _ in range(5)]},
+    ]
+    assert batch_findings(rules, documents) == []
+
+
+def test_case_drift_counts_distinct_payloads() -> None:
+    rules = [
+        {
+            "id": "tier-case",
+            "kind": "case_drift",
+            "path": "$.members[*].coverage_tier",
+            "min_records": 3,
+        }
+    ]
+    documents = [
+        {"members": [{"coverage_tier": "EMPLOYEE"}, {"coverage_tier": "employee"}]},
+        {"members": [{"coverage_tier": "EMPLOYEE"}, {"coverage_tier": "Employee"}]},
+    ]
     assert batch_findings(rules, documents) == []
 
 
