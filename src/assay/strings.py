@@ -10,6 +10,7 @@ Findings here are mostly warnings: the payload is well-formed, just wrong.
 from __future__ import annotations
 
 import json
+import re
 import unicodedata
 from collections.abc import Iterator
 from typing import Any
@@ -25,6 +26,7 @@ ZERO_WIDTH = frozenset({"\u200b", "\u200c", "\u200d", "\ufeff", "\u2060"})
 NON_BREAKING_SPACE = frozenset({"\u00a0", "\u202f"})
 REPLACEMENT = "\ufffd"
 _ALLOWED_CONTROL = frozenset({"\t", "\n", "\r"})
+_ASCII_CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _FOREIGN_SCRIPTS = frozenset({"CYRILLIC", "GREEK"})
 
 
@@ -64,22 +66,25 @@ def check(
 
 
 def _check_string(path: str, value: str, payload_id: str) -> list[Finding]:
-    """Run all string-quality detectors against one value."""
-    findings = [
-        finding
-        for finding in (
-            _mojibake(path, value, payload_id),
-            _zero_width(path, value, payload_id),
-            _non_breaking_space(path, value, payload_id),
+    """Run the string-quality detectors that can apply to this value."""
+    if value.isascii():
+        checked: tuple[Finding | None, ...] = (
             _control_characters(path, value, payload_id),
             _whitespace(path, value, payload_id),
             _double_encoded(path, value, payload_id),
-            _replacement_character(path, value, payload_id),
-            _mixed_script(path, value, payload_id),
         )
-        if finding is not None
-    ]
-    return findings
+        return [finding for finding in checked if finding is not None]
+    checked = (
+        _mojibake(path, value, payload_id),
+        _zero_width(path, value, payload_id),
+        _non_breaking_space(path, value, payload_id),
+        _control_characters(path, value, payload_id),
+        _whitespace(path, value, payload_id),
+        _double_encoded(path, value, payload_id),
+        _replacement_character(path, value, payload_id),
+        _mixed_script(path, value, payload_id),
+    )
+    return [finding for finding in checked if finding is not None]
 
 
 def _mojibake(path: str, value: str, payload_id: str) -> Finding | None:
@@ -136,15 +141,19 @@ def _non_breaking_space(path: str, value: str, payload_id: str) -> Finding | Non
 
 
 def _control_characters(path: str, value: str, payload_id: str) -> Finding | None:
-    """Detect control characters."""
-    char = next(
-        (
-            item
-            for item in value
-            if unicodedata.category(item) == "Cc" and item not in _ALLOWED_CONTROL
-        ),
-        None,
-    )
+    """Detect control characters, using a regex fast path for ASCII values."""
+    if value.isascii():
+        match = _ASCII_CONTROL.search(value)
+        char = match.group(0) if match else None
+    else:
+        char = next(
+            (
+                item
+                for item in value
+                if unicodedata.category(item) == "Cc" and item not in _ALLOWED_CONTROL
+            ),
+            None,
+        )
     if char is None:
         return None
     return Finding(

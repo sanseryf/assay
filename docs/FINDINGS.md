@@ -27,6 +27,7 @@ regression. Current release: 1.8.0.
 | AS-018 | Medium | A delayed check response could overwrite Clear or a newer edit; Ctrl+Enter bypassed the disabled button. | Run IDs and `AbortController`; edits, schema/rules/redaction changes and Clear cancel the request; Ctrl+Enter uses the running guard. `ui/smoke.mjs` slow-response case. |
 | AS-019 | Medium | "Show N records" silently showed at most the 50 occurrences the API returns. | Button now reads `Show first N of M records` when the occurrence list is capped. |
 | AS-020 | Low | Primary editor had no accessible label, summary used invalid `dt`/`dd` grouping, and the 320 px action row overhung its panel. | Editor content carries `aria-label="Payloads"`, summary is a `<dl>`, action row wraps. `ui/smoke.mjs` checks label and summary tag. |
+| AS-017 | High | The 10,000 clean typical-payload target measured 20.9 seconds against an under-10-second budget. | ASCII string fast path and surrogate-scan fast path; the 10,000-record typical batch measured 8.27 seconds locally. |
 
 ## Open
 
@@ -37,7 +38,6 @@ regression. Current release: 1.8.0.
 | AS-014 | Medium | Jira create/update is CLI-only while reports live in the browser. | Decide product boundary; add a guarded browser path or a first-class CLI handoff with labels and bulk push. |
 | AS-015 | Medium | Docs/tests are not run in a browser in CI; architecture and module-map references still drift. | Add browser bundle and link/command checks; close docs issues found in the month review. |
 | AS-016 | Low | Schema `$id` breaks sibling-file resolution and is only documented. | Document or provide an explicit rebase/root option. |
-| AS-017 | High | The 10,000 clean typical-payload target measured about 20.9 seconds against a documented under-10-second target; per-character string checks dominate. | Add ASCII/control/mixed-script fast paths or state a corrected performance budget with a 10k x 5KB benchmark. |
 
 ## Review protocol
 

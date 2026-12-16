@@ -19,6 +19,9 @@ All notable changes to Assay are recorded here. The format follows
 
 ### UI
 
+- ASCII strings now skip Unicode-only checks, and parsed documents without a surrogate
+  escape skip the full-document surrogate scan. The 10,000-record typical batch measured
+  8.27 seconds locally, under the documented 10-second target (previously 20.9 seconds).
 - Delayed check responses are aborted when the payload, schema, rules or redaction
   change, or when Clear is pressed; Ctrl+Enter respects the running guard.
 - Group expand buttons now say `Show first 50 of 3,473 records` when the API capped

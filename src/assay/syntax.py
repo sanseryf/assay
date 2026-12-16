@@ -96,6 +96,9 @@ class _Scan:
     unterminated_string: int | None = None
 
 
+_SURROGATE_ESCAPE = re.compile(r"\\u[dD][89a-fA-F]")
+
+
 def _has_surrogates(value: Any) -> bool:
     """True when a parsed document contains an unpaired UTF-16 surrogate."""
     try:
@@ -162,7 +165,7 @@ def analyze(raw: bytes, payload_id: str = "") -> SyntaxResult:
         )
         return SyntaxResult(findings=findings, text=text, ok=False)
 
-    if _has_surrogates(document):
+    if (not text.isascii() or _SURROGATE_ESCAPE.search(text)) and _has_surrogates(document):
         findings.append(
             Finding(
                 layer=Layer.SYNTAX,
