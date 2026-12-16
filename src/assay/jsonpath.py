@@ -12,16 +12,38 @@ import re
 from collections.abc import Iterator, Sequence
 from typing import Any
 
-from .paths import format_path
+from .paths import format_key, format_path
 
-_TOKEN = re.compile(r"\.([A-Za-z_][A-Za-z0-9_-]*)|\[(\d+|\*)\]")
+_TOKEN = re.compile(r"\.([A-Za-z_][A-Za-z0-9_-]*)|\[(\d+|\*)\]|\[(['\"])((?:\\.|(?!\3).)*)\3\]")
 WILDCARD = "*"
+
+
+class Key(str):
+    """A quoted key token; ``Key('*')`` is a key, not the wildcard sentinel."""
+
 
 Token = str | int
 
 
 class PathError(ValueError):
     """The path expression itself is malformed; that is a config error, not data."""
+
+
+def _unquote(text: str) -> str:
+    """Undo backslash escapes in a bracket-quoted key."""
+    out: list[str] = []
+    escaped = False
+    for char in text:
+        if escaped:
+            out.append(char)
+            escaped = False
+        elif char == "\\":
+            escaped = True
+        else:
+            out.append(char)
+    if escaped:
+        out.append("\\")
+    return "".join(out)
 
 
 def parse(expr: str) -> list[Token]:
@@ -35,13 +57,15 @@ def parse(expr: str) -> list[Token]:
         match = _TOKEN.match(text, position)
         if match is None:
             raise PathError(f"cannot parse {expr!r} at character {position}")
-        name, index = match.groups()
+        name, index, _quote, key = match.groups()
         if name is not None:
             tokens.append(name)
         elif index == WILDCARD:
             tokens.append(WILDCARD)
-        else:
+        elif index is not None:
             tokens.append(int(index))
+        else:
+            tokens.append(Key(_unquote(key or "")))
         position = match.end()
     return tokens
 
@@ -62,7 +86,10 @@ def resolve(document: Any, path: str | Sequence[Token]) -> list[tuple[str, Any]]
             continue
         token = tokens[position]
         children: list[tuple[Any, tuple[Token, ...]]] = []
-        if token == WILDCARD:
+        if isinstance(token, Key):
+            if isinstance(value, dict) and token in value:
+                children = [(value[token], (*trail, str(token)))]
+        elif token == WILDCARD:
             if isinstance(value, dict):
                 children = [(child, (*trail, str(key))) for key, child in value.items()]
             elif isinstance(value, list):
@@ -80,8 +107,30 @@ def resolve(document: Any, path: str | Sequence[Token]) -> list[tuple[str, Any]]
 
 def sibling(path: str, field: str) -> str:
     """The path of a sibling field: ``members[3].type`` + relationship."""
-    parent = path.rsplit(".", 1)[0] if "." in path else "$"
-    return f"{parent}.{field}" if parent != "$" else field
+    clean = path[1:] if path.startswith("$") else path
+    last = -1
+    depth = 0
+    quote: str | None = None
+    escaped = False
+    for position, char in enumerate(clean):
+        if quote is not None:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == quote:
+                quote = None
+        elif char in "'\"":
+            quote = char
+        elif char == "[":
+            depth += 1
+        elif char == "]" and depth:
+            depth -= 1
+        elif char == "." and depth == 0:
+            last = position
+    if last < 0:
+        return format_path([field])
+    return clean[:last] + format_key(field)
 
 
 def leaf_paths(document: Any) -> Iterator[tuple[str, Any]]:

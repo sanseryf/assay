@@ -330,6 +330,30 @@ function parsePath(path) {
       continue;
     }
     if (clean[index] === "[") {
+      if (clean[index + 1] === "'" || clean[index + 1] === '"') {
+        const quote = clean[index + 1];
+        index += 2;
+        let value = "";
+        let escaped = false;
+        while (index < clean.length) {
+          const char = clean[index];
+          if (escaped) {
+            value += char;
+            escaped = false;
+          } else if (char === "\\") {
+            escaped = true;
+          } else if (char === quote) {
+            break;
+          } else {
+            value += char;
+          }
+          index += 1;
+        }
+        if (index < clean.length) index += 1;
+        if (clean[index] === "]") index += 1;
+        parts.push({ key: value });
+        continue;
+      }
       const end = clean.indexOf("]", index);
       if (end === -1) break;
       const token = clean.slice(index + 1, end);
@@ -1033,8 +1057,33 @@ function schemaAt(schema, parts) {
   return node;
 }
 
+function derefSchema(node, schema) {
+  let current = node;
+  const seen = new Set();
+  while (
+    current &&
+    typeof current === "object" &&
+    typeof current.$ref === "string" &&
+    current.$ref.startsWith("#/") &&
+    !seen.has(current.$ref)
+  ) {
+    seen.add(current.$ref);
+    let target = schema;
+    for (const raw of current.$ref.slice(2).split("/")) {
+      const key = raw.replaceAll("~1", "/").replaceAll("~0", "~");
+      if (!target || typeof target !== "object" || !(key in target)) {
+        return node;
+      }
+      target = target[key];
+    }
+    current = target;
+  }
+  return current;
+}
+
 function expectedText(group) {
-  const schemaNode = schemaAt(state.schema || {}, parsePath(group.path));
+  const schema = state.schema || {};
+  const schemaNode = derefSchema(schemaAt(schema, parsePath(group.path)), schema);
   if (!schemaNode) return null;
   if (schemaNode.enum) return "one of " + schemaNode.enum.join(", ");
   if (schemaNode.const !== undefined) return "exactly " + JSON.stringify(schemaNode.const);

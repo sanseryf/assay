@@ -16,8 +16,37 @@ _INDEX = re.compile(r"\[\d+\]")
 
 
 def normalize_path(path: str) -> str:
-    """Replace every array index with ``[*]`` so records collapse together."""
-    return _INDEX.sub("[*]", path)
+    """Replace every concrete array index with ``[*]`` outside quoted keys."""
+    out: list[str] = []
+    position = 0
+    quote: str | None = None
+    escaped = False
+    while position < len(path):
+        char = path[position]
+        if quote is not None:
+            out.append(char)
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == quote:
+                quote = None
+            position += 1
+            continue
+        if char in {"'", '"'}:
+            quote = char
+            out.append(char)
+            position += 1
+            continue
+        if char == "[":
+            match = _INDEX.match(path, position)
+            if match is not None:
+                out.append("[*]")
+                position = match.end()
+                continue
+        out.append(char)
+        position += 1
+    return "".join(out)
 
 
 def fingerprint(finding: Finding) -> str:

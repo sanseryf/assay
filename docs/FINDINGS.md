@@ -28,16 +28,16 @@ regression. Current release: 1.8.0.
 | AS-019 | Medium | "Show N records" silently showed at most the 50 occurrences the API returns. | Button now reads `Show first N of M records` when the occurrence list is capped. |
 | AS-020 | Low | Primary editor had no accessible label, summary used invalid `dt`/`dd` grouping, and the 320 px action row overhung its panel. | Editor content carries `aria-label="Payloads"`, summary is a `<dl>`, action row wraps. `ui/smoke.mjs` checks label and summary tag. |
 | AS-017 | High | The 10,000 clean typical-payload target measured 20.9 seconds against an under-10-second budget. | ASCII string fast path and surrogate-scan fast path; the 10,000-record typical batch measured 8.27 seconds locally. |
+| AS-012 | Medium | Unescaped path formatting merged distinct keys and JSONPath rejected quoted or dotted keys. | Non-identifier keys use bracket quoting in display, JSONPath and fingerprints; ticket/UI parsers, normalize_path and sibling paths understand quoted keys. `tests/test_paths.py`. |
+| AS-016 | Low | Schema `$id` breaks sibling-file resolution and was only documented. | README now states the file-base requirement beside the HTTP API and limitations sections; no external ref resolution is attempted. |
 
 ## Open
 
 | ID | Severity | Finding | Next step |
 | --- | --- | --- | --- |
-| AS-012 | Medium | Unescaped path formatting merges distinct keys and JSONPath rejects quoted/dotted keys. | Adopt one escaping convention for display, JSONPath, fingerprints and normalization. |
-| AS-013 | Medium | Browser ticket copy is still a second renderer and does not resolve every `$ref`/expected-value form like the CLI. | Serve one canonical ticket model or complete parity tests across renderers. |
+| AS-013 | Medium | Browser ticket copy is still a second renderer; local `$ref` resolution and quoted paths now work, but full expected-value parity with the CLI is not enforced by a shared model. | Serve one canonical ticket model or complete parity tests across renderers. |
 | AS-014 | Medium | Jira create/update is CLI-only while reports live in the browser. | Decide product boundary; add a guarded browser path or a first-class CLI handoff with labels and bulk push. |
 | AS-015 | Medium | Docs/tests are not run in a browser in CI; architecture and module-map references still drift. | Add browser bundle and link/command checks; close docs issues found in the month review. |
-| AS-016 | Low | Schema `$id` breaks sibling-file resolution and is only documented. | Document or provide an explicit rebase/root option. |
 
 ## Review protocol
 

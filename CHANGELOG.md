@@ -19,6 +19,12 @@ All notable changes to Assay are recorded here. The format follows
 
 ### UI
 
+- Non-identifier object keys now use bracket quoting in display paths, fingerprints
+  and JSONPath rules (`['home.zip']`), so dotted, spaced or bracketed keys no longer
+  collide. Ticket parsing, JSONPath resolution and the browser editor understand the
+  quoted form.
+- The browser ticket renderer resolves local `$ref` definitions for expected values and
+  handles quoted paths, matching more of the CLI ticket behavior.
 - ASCII strings now skip Unicode-only checks, and parsed documents without a surrogate
   escape skip the full-document surrogate scan. The 10,000-record typical batch measured
   8.27 seconds locally, under the documented 10-second target (previously 20.9 seconds).

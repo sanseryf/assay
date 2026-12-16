@@ -19,6 +19,10 @@ def test_parse_root() -> None:
     assert parse("$") == []
 
 
+def test_parse_quoted_key() -> None:
+    assert parse("$.members['home.zip'].zip") == ["members", "home.zip", "zip"]
+
+
 @pytest.mark.parametrize("bad", ["members[*]", "$.members[", "$.[0]", "$.a b"])
 def test_bad_paths_raise(bad: str) -> None:
     with pytest.raises(PathError):

@@ -50,7 +50,7 @@ def test_sarif_is_valid_21_with_one_rule_per_group() -> None:
     result = run["results"][0]
     assert result["level"] == "error"
     assert result["locations"][0]["physicalLocation"]["artifactLocation"]["uri"] == "p1"
-    assert result["locations"][0]["logicalLocations"][0]["fullyQualifiedName"] == "<script>"
+    assert result["locations"][0]["logicalLocations"][0]["fullyQualifiedName"] == "['<script>']"
 
 
 def test_sarif_levels_follow_severity() -> None:

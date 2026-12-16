@@ -78,7 +78,7 @@ def ticket_label(fingerprint: str) -> str:
 
 
 def parse_path(path: str) -> list[Part]:
-    """Parse ``members[3].zip`` into parts. ``$`` and a leading dot are ignored."""
+    """Parse ``members[3].zip`` or ``['home.zip']`` into concrete path parts."""
     clean = path[1:] if path.startswith("$") else path
     parts: list[Part] = []
     index = 0
@@ -87,6 +87,30 @@ def parse_path(path: str) -> list[Part]:
             index += 1
             continue
         if clean[index] == "[":
+            if index + 1 < len(clean) and clean[index + 1] in {"'", '"'}:
+                quote = clean[index + 1]
+                index += 2
+                buffer: list[str] = []
+                escaped = False
+                while index < len(clean):
+                    char = clean[index]
+                    if escaped:
+                        buffer.append(char)
+                        escaped = False
+                    elif char == "\\":
+                        escaped = True
+                    elif char == quote:
+                        break
+                    else:
+                        buffer.append(char)
+                    index += 1
+                if index >= len(clean):
+                    break
+                index += 1
+                if index < len(clean) and clean[index] == "]":
+                    index += 1
+                parts.append(Part("key", "".join(buffer)))
+                continue
             end = clean.find("]", index)
             if end == -1:
                 break

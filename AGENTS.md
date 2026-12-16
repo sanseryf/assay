@@ -31,6 +31,8 @@ shell. The individual commands are `uv run ruff format --check .`, `uv run ruff 
   limits in sync with README and tests.
 - Findings and fingerprints must not contain payload values. Redaction uses shapes,
   removes value-derived hints and must not leak raw values through batch messages.
+- Paths use bracket quoting for non-identifier keys; JSONPath, ticket/UI parsers and
+  fingerprint normalization must understand the quoted form.
 - Redaction must stay fast for clean batches and for 10,000-payload batches.
 - Schema depth and regex complexity are guarded; self-referential refs must become a
   controlled finding, not a stack overflow.
