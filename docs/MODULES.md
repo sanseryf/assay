@@ -10,7 +10,7 @@ record, read [ARCHITECTURE.md](../ARCHITECTURE.md).
 | `cli.py` | Typer commands, exit-code contract, `assay ticket` | README: Quick start, Tickets and Jira | `tests/test_cli.py`, `tests/test_ticket_cli.py` |
 | `pipeline.py` | Runs the layers per payload, groups the batch, applies limits | ARCHITECTURE: pipeline | `tests/test_pipeline.py` |
 | `syntax.py` | Layer 1: encoding, JSON parse errors and human hints | README: Layer 1 | `tests/test_syntax.py` |
-| `schema.py` | Layer 2: Draft 2020-12 validation with explicit formats | README: Layer 2 | `tests/test_schema.py` |
+| `schema.py` | Layer 2: Draft 2020-12 validation, explicit formats and local file refs | README: Layer 2 | `tests/test_schema.py`, `tests/test_cli.py` |
 | `setup.py` | Layer 3: compare, required-if, placeholders and batch observations | README: Layer 3 | `tests/test_setup.py`, `tests/test_rules.py` |
 | `strings.py` | Layer 4: mojibake, zero-width, whitespace and script checks | README: Layer 4 | `tests/test_strings.py` |
 | `geo/checks.py` | Layer 5 offline: address, ZIP, city, state and county agreement | README: Layer 5 | `tests/test_geo_checks.py` |

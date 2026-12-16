@@ -4,6 +4,29 @@ All notable changes to Assay are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.6.0] - 2026-12-16
+
+### Fixed
+
+- **The browser could not check malformed JSON.** The UI parsed the payload before
+  sending it, so a trailing comma or duplicate key never reached the syntax layer.
+  `/assay/batch` now accepts `texts` (raw source) as well as `payloads`; the editor sends
+  raw text, and syntax findings map back to line and column.
+- **Schemas with file-based `$ref` crashed.** The CLI now resolves relative references
+  from the schema file's directory. The API returns a clear `400` for unresolved
+  references instead of reading local files or throwing a 500.
+
+### Added
+
+- `BatchRequest.texts`, accepted by `/assay/batch` and `/assay/export/html`; exactly one
+  of `payloads` or `texts` is required.
+- The CLI passes the schema directory into the pipeline for local reference resolution.
+- `referencing` is now an explicit dependency.
+
+### Documentation
+
+- README covers raw-text checking and the external-reference rules.
+
 ## [1.5.0] - 2026-12-16
 
 ### Fixed

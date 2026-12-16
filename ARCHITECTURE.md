@@ -2,11 +2,11 @@
 
 > A JSON payload error identifier. Assay takes one payload or ten thousand, runs them through layered checks (syntax, schema, setup rules, string quality, and geographic validation), then **groups every error by root cause** so you fix one mapping instead of reading 4,000 identical failures.
 
-> **Implementation status (v1.5).** This document is the target design and the record
+> **Implementation status (v1.6).** This document is the target design and the record
 > of how it was built. **Milestones M1–M7 are built, tested and shipped:** syntax,
 > schema, setup rules, string quality, offline geography, opt-in USPS verification,
 > grouping, redaction, HTML/SARIF, the HTTP API and web UI, tickets and Jira, and
-> Docker. **M8 is built in the separate Switchyard project** (v0.4.0): signed ingest,
+> Docker. **M8 is built in the separate Switchyard project** (v0.5.0): signed ingest,
 > routing, retries and a DLQ that stores the grouped report. The README is the user
 > guide; [docs/MODULES.md](docs/MODULES.md) maps modules to the sections that explain
 > them.
@@ -415,10 +415,17 @@ v0.1.0) consumes that endpoint as a validation stage: a payload Assay rejects go
 dead-letter queue with the grouped report attached, so the DLQ explains itself.
 
 The web UI is a small Jinja page served by the same FastAPI app, backed by a committed
-CodeMirror 6 bundle built from `ui/`. It posts to `POST /assay/batch`, maps report paths
-onto editor ranges, renders the grouped report as expandable cards, and can redact values
-before sending. `POST /assay/export/html` returns the standalone HTML report.
-`POST /assay` accepts a single payload and returns the same report shape.
+CodeMirror 6 bundle built from `ui/`. It posts raw payload text to `POST /assay/batch`,
+maps report paths and line/column syntax findings onto editor ranges, renders the grouped
+report as expandable cards, and can redact values before sending. The batch endpoint
+accepts either parsed `payloads` or raw `texts`; raw text is what lets the syntax layer
+report input the browser could not otherwise parse. `POST /assay/export/html` returns the
+standalone HTML report. `POST /assay` accepts a single payload and returns the same report
+shape.
+
+The CLI passes the schema file's directory into the pipeline, so relative `$ref` files
+resolve locally. The HTTP API does not read server files; an unresolved reference is a
+`400`, not a 500.
 
 `assay ticket` and the UI build a minimal repro for one group; the CLI can also create a
 Jira Cloud issue or comment on the existing one by its `assay-...` label. See the README

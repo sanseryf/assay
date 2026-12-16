@@ -6,7 +6,7 @@
 > every error at once, pins each finding to a path, and groups the findings by root cause.
 > You fix one mapping instead of reading 4,000 identical failures.
 
-**Status: v1.5. Milestones M1–M7 are built and tested.** Syntax, schema, setup rules,
+**Status: v1.6. Milestones M1–M7 are built and tested.** Syntax, schema, setup rules,
 string quality, offline geography, USPS verification (opt-in), redaction, HTML/SARIF
 reports, a web UI with a CodeMirror editor, ticket generation and Jira Cloud
 create/update, an HTTP API, and a Docker image. The Switchyard validation stage (M8)
@@ -243,10 +243,13 @@ Format. Tickets carry a minimal repro, expected and actual values, the fix hint 
 stable `assay-...` label derived from the fingerprint, so a team can find the existing
 issue instead of opening a duplicate.
 
-The page calls `POST /assay/batch`, which takes `payloads`, `schema`, optional `rules` or
-`rules_yaml`, and `redact`, and returns the same report as `--format json` plus a bounded
-list of occurrences for the editor. `POST /assay/export/html` returns the HTML report as
-a download. `POST /assay` still accepts a single payload:
+The page calls `POST /assay/batch`, which takes `payloads` (already-parsed JSON values)
+or `texts` (raw source strings, which is what the editor sends), a `schema`, optional
+`rules` or `rules_yaml`, and `redact`. Raw text is what lets the syntax layer report
+trailing commas, duplicate keys, BOMs and broken encoding from the browser. The response
+is the same report as `--format json` plus a bounded list of occurrences for the editor.
+`POST /assay/export/html` returns the HTML report as a download. `POST /assay` still
+accepts a single payload:
 
 ```bash
 curl -s localhost:8000/assay -H 'content-type: application/json' -d '{
@@ -263,6 +266,15 @@ The interface has two schemes: a near-black forest night and a warm parchment da
 toggled in the masthead and remembered in `localStorage`. Type is self-hosted:
 Fraunces for display, Inter for UI and JetBrains Mono for paths and values. There are no
 external assets and no CDN.
+
+Malformed JSON is checked, not rejected: the editor sends the raw text, so the syntax
+layer can pin trailing commas, duplicate keys, BOMs and broken encoding to a line and
+column. The CodeMirror mapping then underlines that spot in the source.
+
+Schemas split across files work in the CLI: `$ref` values relative to the schema file
+are resolved from that directory (for example `defs.json#/$defs/zip`). The HTTP API
+deliberately does not read local files; an unresolved `$ref` returns `400`, so inline
+the referenced schema or use the CLI.
 
 ### Tickets and Jira
 
@@ -582,7 +594,7 @@ section that explains it, and to its tests. Every module, class and function in
 - **USPS verification is tested against mocked responses**, not against the live API in
   this repository's CI. Live behaviour depends on your credentials and USPS availability.
 - **The Switchyard validation stage (M8) lives in a separate project** (Switchyard
-  v0.4.0); this repository ships the HTTP API it calls.
+  v0.5.0); this repository ships the HTTP API it calls.
 - PO-box-only and "unique" ZIP types are not known without USPS-licensed data, so a
   residential check catches a written PO Box but not a ZIP that only serves them.
 - Redaction shapes values and scrubs them from hints, but it is not a guarantee about
