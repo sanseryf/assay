@@ -256,3 +256,52 @@ def test_unresolved_schema_reference_is_a_400(client: TestClient) -> None:
     response = client.post("/assay/batch", json={"payloads": [{"zip": 7030}], "schema": schema})
     assert response.status_code == 400
     assert "unresolved schema reference" in response.json()["detail"]
+
+
+def test_api_never_reads_file_refs(client: TestClient, tmp_path) -> None:
+    target = tmp_path / "secret.json"
+    target.write_text('{"$defs": {"zip": {"type": "string"}}}', encoding="utf-8")
+    schema = {"required": ["zip"], "properties": {"zip": {"$ref": target.as_uri() + "#/$defs/zip"}}}
+    response = client.post("/assay/batch", json={"payloads": [{"zip": 7030}], "schema": schema})
+    assert response.status_code == 400
+    assert "unresolved schema reference" in response.json()["detail"]
+
+
+def test_api_never_fetches_http_refs(client: TestClient) -> None:
+    schema = {
+        "required": ["zip"],
+        "properties": {"zip": {"$ref": "http://127.0.0.1:9/defs.json#/$defs/zip"}},
+    }
+    response = client.post("/assay/batch", json={"payloads": [{"zip": 7030}], "schema": schema})
+    assert response.status_code == 400
+
+
+def test_api_rules_cannot_enable_usps(client: TestClient) -> None:
+    response = client.post(
+        "/assay",
+        json={
+            "payload": GOOD,
+            "schema": SCHEMA,
+            "rules": {"geo": {"verify": {"enabled": True}}},
+        },
+    )
+    assert response.status_code == 400
+    assert "CLI-only" in response.json()["detail"]
+
+
+def test_api_rejects_lone_surrogates(client: TestClient) -> None:
+    response = client.post(
+        "/assay",
+        content=b'{"payload": "\\ud800", "schema": {"type": "object"}}',
+        headers={"content-type": "application/json"},
+    )
+    assert response.status_code == 400
+    assert "surrogate" in response.json()["detail"]
+
+
+def test_request_body_limit_is_enforced_before_parsing() -> None:
+    from assay.api import create_app
+
+    restricted = TestClient(create_app(max_request_bytes=64))
+    response = restricted.post("/assay", json={"payload": {"x": "y" * 200}, "schema": {}})
+    assert response.status_code == 413

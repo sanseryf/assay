@@ -260,3 +260,54 @@ def test_local_schema_refs_resolve_from_the_schema_directory(
 
     assert run(["check", str(payload_path), "--schema", str(schema_path)]) == 2
     assert "integer, expected string" in capsys.readouterr().out
+
+
+def test_local_schema_refs_cannot_escape_the_schema_directory(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "outside.json").write_text(
+        json.dumps({"$defs": {"zip": {"type": "string"}}}),
+        encoding="utf-8",
+    )
+    schema_dir = tmp_path / "schemas"
+    schema_dir.mkdir()
+    schema_path = schema_dir / "schema.json"
+    schema_path.write_text(
+        json.dumps(
+            {
+                "type": "object",
+                "properties": {"zip": {"$ref": "../outside.json#/$defs/zip"}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    payload_path = tmp_path / "payload.json"
+    payload_path.write_text('{"zip": 7030}', encoding="utf-8")
+
+    assert run(["check", str(payload_path), "--schema", str(schema_path)]) == 3
+    assert "unresolved schema reference" in capsys.readouterr().err
+
+
+def test_local_file_uri_refs_inside_the_schema_directory_resolve(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    defs_path = tmp_path / "defs.json"
+    defs_path.write_text(
+        json.dumps({"$defs": {"zip": {"type": "string"}}}),
+        encoding="utf-8",
+    )
+    schema_path = tmp_path / "schema.json"
+    schema_path.write_text(
+        json.dumps(
+            {
+                "type": "object",
+                "properties": {"zip": {"$ref": defs_path.as_uri() + "#/$defs/zip"}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    payload_path = tmp_path / "payload.json"
+    payload_path.write_text('{"zip": 7030}', encoding="utf-8")
+
+    assert run(["check", str(payload_path), "--schema", str(schema_path)]) == 2
+    assert "integer, expected string" in capsys.readouterr().out

@@ -23,7 +23,7 @@ from .geo.verify import UspsVerifier
 from .grouping import group_findings
 from .loader import Payload
 from .models import Finding, Layer, Report, Severity
-from .redact import collect_values, redact_finding
+from .redact import Scrubber, collect_values, redact_finding
 from .rules import RulesConfig
 from .schema import SchemaLayer
 from .setup import SetupLayer
@@ -108,7 +108,8 @@ class Pipeline:
         if self.geo_layer is not None:
             batch.extend(self.geo_layer.finalize())
         if self.redact:
-            batch = [redact_finding(finding, self._values) for finding in batch]
+            batch_scrubber = Scrubber(self._values)
+            batch = [redact_finding(finding, batch_scrubber) for finding in batch]
         findings.extend(batch)
         return Report(
             payloads_scanned=scanned,
@@ -183,7 +184,8 @@ class Pipeline:
         if self.redact:
             values = collect_values(result.document)
             self._values.update(values)
-            findings = [redact_finding(finding, values) for finding in findings]
+            scrubber = Scrubber(values)
+            findings = [redact_finding(finding, scrubber) for finding in findings]
         return PayloadCheck(findings, result.document)
 
 

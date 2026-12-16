@@ -162,7 +162,7 @@ def check(
     """Check one payload, or a whole batch, against a schema."""
     report_format = output_format.lower().strip()
     if report_format not in FORMATS:
-        _fail(f"unknown --format {output_format!r}; expected terminal or json")
+        _fail(f"unknown --format {output_format!r}; expected terminal, json, html or sarif")
 
     schema_document = _load_schema(schema)
     rules_config = RulesConfig()
@@ -382,7 +382,7 @@ def ticket(
             schema_dir=schema.parent,
             rules=rules_config,
             limits=Limits(max_bytes=max_bytes, max_depth=max_depth),
-            redact=True,
+            redact=redact,
         )
     except SchemaError as exc:
         _fail(f"invalid schema {schema}: {exc.message}")

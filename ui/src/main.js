@@ -248,13 +248,12 @@ function splitPayloads(text) {
   if (!trimmed) throw new Error("Paste a payload or load the sample.");
   try {
     const value = JSON.parse(trimmed);
-    const start = Math.max(0, text.indexOf(trimmed));
     return [
       {
         id: "payload-1",
-        from: start,
-        to: start + trimmed.length,
-        text: trimmed,
+        from: 0,
+        to: text.length,
+        text,
         value,
         parsed: true
       }
@@ -263,7 +262,6 @@ function splitPayloads(text) {
     const segments = [];
     let offset = 0;
     let index = 0;
-    let validLines = 0;
     for (const raw of text.split("\n")) {
       const line = raw.replace(/\r$/, "");
       const start = offset;
@@ -275,7 +273,6 @@ function splitPayloads(text) {
       let parsed = true;
       try {
         value = JSON.parse(line);
-        validLines += 1;
       } catch (error) {
         parsed = false;
       }
@@ -288,9 +285,15 @@ function splitPayloads(text) {
         parsed
       });
     }
-    // A batch with several lines, at least one of which parses, is NDJSON.
-    // Anything else is one broken document and must go to the syntax layer as-is.
-    if (index > 1 && validLines > 0) return segments;
+    // NDJSON needs a parseable first and last line. A truncated pretty-printed
+    // array or object otherwise looks like several payloads and hides the real error.
+    if (
+      segments.length > 1 &&
+      segments[0].parsed &&
+      segments[segments.length - 1].parsed
+    ) {
+      return segments;
+    }
     return [
       {
         id: "payload-1",

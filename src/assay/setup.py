@@ -62,7 +62,13 @@ def _display(expr: str) -> str:
 
 
 def _pairs(left: list[tuple[str, Any]], right: list[tuple[str, Any]]) -> Iterator[tuple[Any, Any]]:
-    """Pair resolved values: broadcast a single value, otherwise pair by position."""
+    """Pair resolved values: broadcast one value, otherwise pair by position.
+
+    Raises ``ValueError`` when both sides have multiple values and the counts differ,
+    so a mapping bug cannot silently skip trailing comparisons.
+    """
+    if not left or not right:
+        return
     if len(left) == 1 and len(right) > 1:
         for item in right:
             yield left[0], item
@@ -70,7 +76,7 @@ def _pairs(left: list[tuple[str, Any]], right: list[tuple[str, Any]]) -> Iterato
         for item in left:
             yield item, right[0]
     else:
-        yield from zip(left, right, strict=False)
+        yield from zip(left, right, strict=True)
 
 
 class SetupLayer:
@@ -133,7 +139,20 @@ class SetupLayer:
         left = resolve(document, rule.left)
         right = resolve(document, rule.right)
         findings: list[Finding] = []
-        for (_, left_value), (right_path, right_value) in _pairs(left, right):
+        try:
+            pairs = list(_pairs(left, right))
+        except ValueError:
+            return [
+                self._finding(
+                    rule,
+                    _display(rule.right),
+                    f"cannot pair {len(left)} values from {_display(rule.left)} "
+                    f"with {len(right)} values from {_display(rule.right)}",
+                    payload_id,
+                    hint="make both sides resolve to the same number of values or add a row selector.",
+                )
+            ]
+        for (_, left_value), (right_path, right_value) in pairs:
             if left_value is None or right_value is None:
                 continue
             try:

@@ -93,6 +93,29 @@ def test_compare_skips_missing_values() -> None:
     assert findings_for([compare_rule()], document) == []
 
 
+def test_compare_reports_unpairable_lists_instead_of_truncating() -> None:
+    document = {
+        "members": [
+            {"start_date": "2024-09-01", "end_date": "2024-10-01"},
+            {"start_date": "2024-11-01"},
+        ],
+        "other": [
+            {"start_date": "2024-09-01"},
+            {"start_date": "2024-11-01"},
+            {"start_date": "2024-12-01"},
+        ],
+    }
+    rules = [
+        compare_rule(
+            left="$.members[*].start_date",
+            right="$.other[*].start_date",
+        )
+    ]
+    findings = findings_for(rules, document)
+    assert len(findings) == 1
+    assert "cannot pair" in findings[0].message
+
+
 def test_compare_skips_incomparable_values() -> None:
     document = {"members": [{"start_date": "later", "end_date": 5}]}
     assert findings_for([compare_rule()], document) == []

@@ -73,35 +73,60 @@ def read_payloads(
     """Yield payloads in the order given.
 
     NDJSON files are split on line boundaries; every other file is one payload.
-    Stdin (``-``) is always one payload.
+    Stdin (``-``) is one payload and is read with the same byte cap.
     """
     for path in expand_paths(patterns):
         if path == "-":
-            yield Payload(payload_id="stdin", raw=sys.stdin.buffer.read())
+            raw = sys.stdin.buffer.read(max_bytes + 1)
+            oversized = len(raw) > max_bytes
+            yield Payload(
+                payload_id="stdin",
+                raw=raw[:max_bytes] if oversized else raw,
+                oversized=oversized,
+            )
             continue
         yield from _read_file(Path(path), max_bytes=max_bytes)
 
 
 def _read_file(path: Path, *, max_bytes: int) -> Iterator[Payload]:
-    """Yield payloads from one file, splitting NDJSON lines."""
+    """Yield payloads from one file, splitting NDJSON lines under the byte cap."""
+    display_id = _display_id(path)
     try:
-        raw = path.read_bytes()
+        handle = path.open("rb")
     except OSError as exc:
         raise InputError(f"cannot read {path}: {exc.strerror or exc}") from exc
 
-    oversized = len(raw) > max_bytes
-    if oversized:
-        raw = raw[:max_bytes]
+    with handle:
+        if path.suffix.lower() not in NDJSON_SUFFIXES:
+            raw = handle.read(max_bytes + 1)
+            oversized = len(raw) > max_bytes
+            yield Payload(
+                payload_id=display_id,
+                raw=raw[:max_bytes] if oversized else raw,
+                oversized=oversized,
+            )
+            return
 
-    display_id = _display_id(path)
-    if path.suffix.lower() not in NDJSON_SUFFIXES:
-        yield Payload(payload_id=display_id, raw=raw, oversized=oversized)
-        return
-
-    for number, line in enumerate(raw.splitlines(), start=1):
-        if not line.strip():
-            continue
-        yield Payload(payload_id=f"{display_id}:{number}", raw=line)
+        total = 0
+        number = 0
+        while True:
+            line = handle.readline(max_bytes + 1)
+            if not line:
+                break
+            number += 1
+            total += len(line)
+            if total > max_bytes:
+                # A sentinel payload carries the truncation into the report instead
+                # of silently returning a clean prefix.
+                yield Payload(
+                    payload_id=f"{display_id}:truncated",
+                    raw=b"",
+                    oversized=True,
+                )
+                return
+            if not line.strip():
+                continue
+            yield Payload(payload_id=f"{display_id}:{number}", raw=line.rstrip(b"\r\n"))
 
 
 def _display_id(path: Path) -> str:

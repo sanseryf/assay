@@ -6,7 +6,7 @@
 > every error at once, pins each finding to a path, and groups the findings by root cause.
 > You fix one mapping instead of reading 4,000 identical failures.
 
-**Status: v1.6. Milestones M1–M7 are built and tested.** Syntax, schema, setup rules,
+**Status: v1.7. Milestones M1–M7 are built and tested.** Syntax, schema, setup rules,
 string quality, offline geography, USPS verification (opt-in), redaction, HTML/SARIF
 reports, a web UI with a CodeMirror editor, ticket generation and Jira Cloud
 create/update, an HTTP API, and a Docker image. The Switchyard validation stage (M8)
@@ -246,7 +246,7 @@ issue instead of opening a duplicate.
 The page calls `POST /assay/batch`, which takes `payloads` (already-parsed JSON values)
 or `texts` (raw source strings, which is what the editor sends), a `schema`, optional
 `rules` or `rules_yaml`, and `redact`. Raw text is what lets the syntax layer report
-trailing commas, duplicate keys, BOMs and broken encoding from the browser. The response
+trailing commas, duplicate keys, BOMs and other syntax errors from the browser. The response
 is the same report as `--format json` plus a bounded list of occurrences for the editor.
 `POST /assay/export/html` returns the HTML report as a download. `POST /assay` still
 accepts a single payload:
@@ -260,7 +260,9 @@ curl -s localhost:8000/assay -H 'content-type: application/json' -d '{
 ```
 
 `GET /health` returns the version. The service is stateless and writes nothing. Batches
-are capped at 2,000 payloads and 10 MB per request.
+are capped at 2,000 payloads and 10 MB; request bodies are capped before JSON parsing.
+USPS verification is CLI-only: API rules that set `geo.verify.enabled` are rejected
+with `400`, so a request cannot make the server call USPS or write the cache.
 
 The interface has two schemes: a near-black forest night and a warm parchment day,
 toggled in the masthead and remembered in `localStorage`. Type is self-hosted:
@@ -268,13 +270,17 @@ Fraunces for display, Inter for UI and JetBrains Mono for paths and values. Ther
 external assets and no CDN.
 
 Malformed JSON is checked, not rejected: the editor sends the raw text, so the syntax
-layer can pin trailing commas, duplicate keys, BOMs and broken encoding to a line and
-column. The CodeMirror mapping then underlines that spot in the source.
+layer can pin trailing commas, duplicate keys, BOMs and other syntax errors to a line
+and column. The CodeMirror mapping then underlines that spot in the source. Browsers
+replace undecodable bytes with U+FFFD while reading a file, so use the CLI when byte-level
+encoding damage itself matters.
 
 Schemas split across files work in the CLI: `$ref` values relative to the schema file
-are resolved from that directory (for example `defs.json#/$defs/zip`). The HTTP API
-deliberately does not read local files; an unresolved `$ref` returns `400`, so inline
-the referenced schema or use the CLI.
+are resolved from that directory, and retrieval is limited to that directory (including
+symlinks). A schema `$id` changes the base URI for relative refs per JSON Schema, so
+remove it or use an explicit file URI if you rely on sibling files. The HTTP API
+deliberately does not read local files or fetch remote refs; an unresolved `$ref`
+returns `400`, so inline the referenced schema or use the CLI.
 
 ### Tickets and Jira
 
@@ -591,19 +597,31 @@ section that explains it, and to its tests. Every module, class and function in
 
 ## Limitations, stated plainly
 
+- **The HTTP API and web UI have no authentication.** They bind to `127.0.0.1` by
+  default; keep them on localhost, a private network or behind an authenticated proxy.
+  Payloads and reports are visible to anyone who can reach the service.
 - **USPS verification is tested against mocked responses**, not against the live API in
   this repository's CI. Live behaviour depends on your credentials and USPS availability.
 - **The Switchyard validation stage (M8) lives in a separate project** (Switchyard
-  v0.5.0); this repository ships the HTTP API it calls.
+  v0.6.0); this repository ships the HTTP API it calls.
 - PO-box-only and "unique" ZIP types are not known without USPS-licensed data, so a
   residential check catches a written PO Box but not a ZIP that only serves them.
 - Redaction shapes values and scrubs them from hints, but it is not a guarantee about
   third-party logs: do not run `--verify` with redaction if USPS must not see addresses.
+  Values shorter than three characters are left untouched to avoid rewriting ordinary
+  words, and escaped or pre-truncated fragments may not match a raw value.
 - Setup rules are the seven kinds above; there is no expression language and no
   per-rule path exclusions.
 - The full JSON Schema vocabulary is not mapped: keywords outside the list above fall
   back to jsonschema's own message with a generic hint.
-- External `$ref` targets are not resolved; internal references (`#/$defs/...`) work.
+- External `$ref` targets are not fetched; the CLI resolves local file refs confined to
+  the schema's directory, and the HTTP API rejects unresolved refs with `400`.
+- A schema `$id` changes the base URI for relative refs per JSON Schema; sibling-file
+  resolution requires a file-based base (remove `$id` or use an explicit file URI).
+- The browser cannot report encoding damage that its own decoder already replaced with
+  U+FFFD; use the CLI for byte-level input checks.
+- A process pool for very large batches and groups merged across workers by fingerprint
+  is planned.
 - Unknown `format` values are accepted (jsonschema's behaviour), not flagged.
 - A file is read into memory up to `--max-bytes` (32 MB default); true streaming from
   disk is planned.

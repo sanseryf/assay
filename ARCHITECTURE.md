@@ -2,11 +2,11 @@
 
 > A JSON payload error identifier. Assay takes one payload or ten thousand, runs them through layered checks (syntax, schema, setup rules, string quality, and geographic validation), then **groups every error by root cause** so you fix one mapping instead of reading 4,000 identical failures.
 
-> **Implementation status (v1.6).** This document is the target design and the record
+> **Implementation status (v1.7).** This document is the target design and the record
 > of how it was built. **Milestones M1–M7 are built, tested and shipped:** syntax,
 > schema, setup rules, string quality, offline geography, opt-in USPS verification,
 > grouping, redaction, HTML/SARIF, the HTTP API and web UI, tickets and Jira, and
-> Docker. **M8 is built in the separate Switchyard project** (v0.5.0): signed ingest,
+> Docker. **M8 is built in the separate Switchyard project** (v0.6.0): signed ingest,
 > routing, retries and a DLQ that stores the grouped report. The README is the user
 > guide; [docs/MODULES.md](docs/MODULES.md) maps modules to the sections that explain
 > them.
@@ -17,7 +17,8 @@ Typer (CLI) · Rich (terminal reports) · FastAPI + uvicorn (API and web UI) · 
 CodeMirror 6 + jsonc-parser (UI bundle, built with esbuild) · httpx (optional Jira client) ·
 pytest + Hypothesis · Docker · GitHub Actions (ruff → mypy --strict → pytest → docker)
 
-**Stack planned:** nothing in the original M1–M8 scope.
+**Stack planned:** no unfinished item from the original M1–M8 scope; the remaining
+ideas are tracking/process improvements, not missing product layers.
 
 ---
 
@@ -367,28 +368,25 @@ otherwise.
 ### CLI (built: terminal and JSON)
 
 ```bash
-# implemented today
+# implemented
 assay check payloads/*.json --schema member.schema.json
 assay check payloads/*.json --schema member.schema.json --rules rules.yaml
 assay check batch.ndjson --format json -o report.json
 cat payload.json | assay check - --schema member.schema.json
-
-# planned
-assay check batch.ndjson --format html -o report.html   # M7
-cat payload.json | assay check - --redact               # M7
+assay check batch.ndjson --format html -o report.html
+cat payload.json | assay check - --redact
 ```
 
 Exit codes make it CI-friendly: `0` clean · `1` warnings only · `2` errors found · `3` Assay itself failed. This is enforced in `cli.run()` and covered by tests; a mistyped command line exits 3, so it can never be mistaken for "errors found".
 
 ### Example terminal report
 
-The report v0.1 actually produces for the 2,000-payload demo is committed at
+The report for the 2,000-payload demo is committed at
 [`examples/demo-report.txt`](examples/demo-report.txt) and shown in the README: ten
 groups, ranked, with samples, hints, a correlation note and a "start here" line.
 
-The sketch below is the **target** output once layers 3–5 exist (and therefore shows
-`string`, `setup` and `geo` rows plus real-looking numbers that are illustrative, not a
-run):
+The sketch below is illustrative of the current report shape: all layers can emit rows,
+and the numbers are examples rather than a captured run:
 
 ```
 Assay · 2,000 payloads · 1,766 clean · 234 with errors · 412 ms
@@ -461,15 +459,13 @@ sequenceDiagram
 
 ## 8. Performance
 
-**Built in v0.1–v0.2:** schema validators are compiled once per schema and reused across
-the batch; findings stream into the grouper instead of being held per payload; batch
-rules observe each payload as it passes rather than retaining it. 2,000 payloads
-(~800 KB) run in roughly half a second with rules and string checks enabled. Files are
-read within the `--max-bytes` bound, NDJSON is processed one record at a time, and every
-batch collector has a fixed observation cap.
-
-**Planned:** true streaming from disk without loading the file first, a process pool
-for very large batches, and groups merged across workers by fingerprint.
+**Built:** schema validators are compiled once per schema and reused across the
+batch; findings stream into the grouper instead of being held per payload; batch
+rules observe each payload as it passes rather than retaining it. NDJSON is streamed
+one record at a time under the byte cap, and every batch collector has a fixed
+observation cap. Redaction compiles one matcher per batch instead of rebuilding a
+replacement per value per finding. A process pool for very large batches and groups
+merged across workers by fingerprint remain future work.
 
 - Target: 10,000 typical payloads (~5 KB each) in under 10 seconds on a laptop.
 
@@ -506,7 +502,7 @@ The golden snapshot is part of `pytest`, and the Docker build joins CI with M7.
 | M5 | Geographic (offline) | Bundled ZIP DB; ZIP format, ZIP↔state/city/county, PO Box and military checks; batch geo smells | **built and tested** |
 | M6 | Geographic (online) | `--verify` with USPS Addresses API, OAuth, caching, rate limiting | **built; live calls need credentials** |
 | M7 | Interfaces | JSON/HTML/SARIF output, `--redact`, FastAPI endpoint, paste-in web UI | **built** |
-| M8 | Switchyard stage | DLQ entries carry grouped reports | **built in the separate Switchyard project (v0.1.0)** |
+| M8 | Switchyard stage | DLQ entries carry grouped reports | **built in the separate Switchyard project (v0.6.0)** |
 
 ---
 

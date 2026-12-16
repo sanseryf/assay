@@ -16,6 +16,7 @@ import re
 from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
+from urllib.request import url2pathname
 
 from jsonschema import Draft202012Validator, FormatChecker
 from jsonschema.exceptions import ValidationError
@@ -40,8 +41,9 @@ _REQUIRED = re.compile(r"'([^']+)' is a required property")
 
 
 def _file_retriever(base_dir: Path) -> Any:
-    """Build a cache-less retriever for relative file refs under ``base_dir``."""
+    """Build a cached retriever for local refs confined to ``base_dir``."""
     root = base_dir.resolve()
+    cache: dict[str, Resource] = {}
 
     def retrieve(uri: str) -> Resource:
         """Read one local schema file referenced by a relative or file URI."""
@@ -51,14 +53,24 @@ def _file_retriever(base_dir: Path) -> Any:
         if parsed.scheme == "file":
             if parsed.netloc not in {"", "localhost"}:
                 raise NoSuchResource(uri)
-            path = Path(unquote(parsed.path))
+            path = Path(url2pathname(unquote(parsed.path)))
         else:
             path = root / unquote(parsed.path)
         try:
-            document = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
+            resolved = path.resolve()
+            resolved.relative_to(root)
+        except (OSError, ValueError) as exc:
             raise NoSuchResource(uri) from exc
-        return Resource.from_contents(document, default_specification=DRAFT202012)
+        if not resolved.is_file():
+            raise NoSuchResource(uri)
+        key = str(resolved)
+        if key not in cache:
+            try:
+                document = json.loads(resolved.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise NoSuchResource(uri) from exc
+            cache[key] = Resource.from_contents(document, default_specification=DRAFT202012)
+        return cache[key]
 
     return retrieve
 
@@ -91,15 +103,18 @@ class SchemaLayer:
         self.schema_id = schema_id
         # Compiled once and reused for every payload in a batch: compiling a
         # validator walks and resolves the whole schema.
+        # Always pass an explicit registry. With none, jsonschema falls back to a
+        # remote-aware registry that can fetch http(s) and file refs; the HTTP API
+        # must never do that. The CLI opts into local files through base_dir.
         registry = (
             Registry(retrieve=_file_retriever(base_dir))  # type: ignore[call-arg]
             if base_dir
-            else None
+            else Registry()
         )
         self.validator = Draft202012Validator(
             schema,
             format_checker=FormatChecker(),
-            **({"registry": registry} if registry is not None else {}),
+            registry=registry,
         )
 
     def check(self, document: Any, payload_id: str = "") -> list[Finding]:

@@ -25,6 +25,32 @@ _SHAPE_HINTS = frozenset({"mojibake", "address-corrected"})
 _MIN_SCRUB_LENGTH = 3
 
 
+class Scrubber:
+    """One compiled matcher for a set of values, reused across findings.
+
+    Building a replacement per value, per finding, is quadratic in a batch. This
+    compiles the longest-first alternation once and maps each match back to its shape.
+    """
+
+    def __init__(self, values: Iterable[str]) -> None:
+        """Compile the matcher for values long enough to scrub safely."""
+        unique = {value for value in values if len(value) >= _MIN_SCRUB_LENGTH}
+        self._shapes = {value: shape(value) for value in unique}
+        self._pattern = (
+            re.compile(
+                "|".join(re.escape(value) for value in sorted(unique, key=len, reverse=True))
+            )
+            if unique
+            else None
+        )
+
+    def scrub(self, text: str) -> str:
+        """Replace every known value in ``text`` with its shape."""
+        if not text or self._pattern is None:
+            return text
+        return self._pattern.sub(lambda match: self._shapes[match.group(0)], text)
+
+
 def shape(value: Any) -> str:
     """A stable shape token for one value."""
     if value is None:
@@ -56,24 +82,20 @@ def collect_values(document: Any) -> set[str]:
 
 def scrub_text(text: str, values: Iterable[str]) -> str:
     """Replace known payload values inside free text with their shapes."""
-    for value in sorted(values, key=len, reverse=True):
-        if len(value) < _MIN_SCRUB_LENGTH:
-            continue
-        text = text.replace(value, shape(value))
-    return text
+    return Scrubber(values).scrub(text)
 
 
-def redact_finding(finding: Finding, values: Iterable[str]) -> Finding:
+def redact_finding(finding: Finding, values: Iterable[str] | Scrubber) -> Finding:
     """A copy of the finding with previews shaped and values scrubbed from its text."""
-    values = tuple(values)
+    scrubber = values if isinstance(values, Scrubber) else Scrubber(values)
     hint = finding.hint
     if finding.rule in _SHAPE_HINTS:
         hint = None
     elif hint:
-        hint = scrub_text(hint, values)
+        hint = scrubber.scrub(hint)
     return replace(
         finding,
-        message=scrub_text(finding.message, values),
+        message=scrubber.scrub(finding.message),
         hint=hint,
         value_preview=shape(finding.value_preview) if finding.value_preview else None,
     )

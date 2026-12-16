@@ -11,6 +11,7 @@ report is the only response.
 from __future__ import annotations
 
 import json
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +29,7 @@ from pydantic import (
     model_validator,
 )
 from referencing.exceptions import Unresolvable
+from starlette.types import Message, Receive, Scope, Send
 
 from . import __version__
 from .formats import to_html
@@ -41,6 +43,85 @@ from .rules import ConfigError, RulesConfig, parse_config
 PACKAGE_DIR = Path(__file__).parent
 MAX_BATCH_PAYLOADS = 2_000
 MAX_BATCH_BYTES = 10 * 1024 * 1024
+MAX_REQUEST_BYTES = 21 * 1024 * 1024
+
+
+class _BodyLimitMiddleware:
+    """Buffer at most ``max_bytes`` of an HTTP request before FastAPI parses it."""
+
+    def __init__(
+        self,
+        app: Callable[[Scope, Receive, Send], Awaitable[None]],
+        *,
+        max_bytes: int,
+    ) -> None:
+        """Wrap the ASGI app with a request-body byte limit."""
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """Reject oversized bodies before the JSON parser or Pydantic sees them."""
+        if scope["type"] != "http" or scope.get("method") not in {"POST", "PUT", "PATCH"}:
+            await self.app(scope, receive, send)
+            return
+        declared = next(
+            (value for key, value in scope["headers"] if key == b"content-length"),
+            None,
+        )
+        if declared is not None:
+            try:
+                if int(declared) > self.max_bytes:
+                    await self._too_large(send)
+                    return
+            except ValueError:
+                pass
+        chunks: list[bytes] = []
+        size = 0
+        while True:
+            message: Message = await receive()
+            if message["type"] != "http.request":
+                break
+            chunk = message.get("body", b"")
+            size += len(chunk)
+            if size > self.max_bytes:
+                await self._too_large(send)
+                return
+            chunks.append(chunk)
+            if not message.get("more_body", False):
+                break
+        body = b"".join(chunks)
+        replayed = False
+
+        async def replay() -> Message:
+            """Return the buffered body once, then disconnect."""
+            nonlocal replayed
+            if not replayed:
+                replayed = True
+                return {
+                    "type": "http.request",
+                    "body": body,
+                    "more_body": False,
+                }
+            return {"type": "http.disconnect"}
+
+        await self.app(scope, replay, send)
+
+    async def _too_large(self, send: Send) -> None:
+        """Send a small JSON 413 response."""
+        payload = json.dumps({"detail": f"request body exceeds {self.max_bytes:,} bytes"}).encode(
+            "utf-8"
+        )
+        await send(
+            {
+                "type": "http.response.start",
+                "status": 413,
+                "headers": [
+                    (b"content-type", b"application/json"),
+                    (b"content-length", str(len(payload)).encode()),
+                ],
+            }
+        )
+        await send({"type": "http.response.body", "body": payload})
 
 
 class AssayRequest(BaseModel):
@@ -98,7 +179,7 @@ class BatchRequest(BaseModel):
         return self
 
 
-def create_app() -> FastAPI:
+def create_app(*, max_request_bytes: int = MAX_REQUEST_BYTES) -> FastAPI:
     """Build the FastAPI app with the web UI, batch API and HTML export."""
     templates = Jinja2Templates(directory=str(PACKAGE_DIR / "templates"))
     app = FastAPI(
@@ -106,6 +187,7 @@ def create_app() -> FastAPI:
         version=__version__,
         summary="Check JSON payloads and group the errors by root cause.",
     )
+    app.add_middleware(_BodyLimitMiddleware, max_bytes=max_request_bytes)
     app.mount("/static", StaticFiles(directory=str(PACKAGE_DIR / "static")), name="static")
 
     @app.get("/", response_class=HTMLResponse)
@@ -122,7 +204,13 @@ def create_app() -> FastAPI:
     def assay(request: AssayRequest) -> dict[str, Any]:
         """Check one payload and return the grouped report."""
         rules = _rules(request.rules, request.rules_yaml)
-        raw = json.dumps(request.payload, ensure_ascii=False).encode("utf-8")
+        _ensure_offline(rules)
+        raw = _encode_payload(request.payload)
+        if len(raw) > MAX_BATCH_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"payload is larger than {MAX_BATCH_BYTES // (1024 * 1024)} MB",
+            )
         pipeline = _pipeline(request.schema_, rules, request.redact)
         return _run(pipeline, [Payload(payload_id="request", raw=raw)])
 
@@ -156,16 +244,17 @@ def _batch(request: BatchRequest) -> Report:
             detail=f"at most {MAX_BATCH_PAYLOADS:,} payloads per request",
         )
     rules = _rules(request.rules, request.rules_yaml)
+    _ensure_offline(rules)
     if request.texts is not None:
         payloads = [
-            Payload(payload_id=f"payload-{index}", raw=text.encode("utf-8"))
+            Payload(payload_id=f"payload-{index}", raw=_encode_text(text))
             for index, text in enumerate(request.texts, 1)
         ]
     else:
         payloads = [
             Payload(
                 payload_id=f"payload-{index}",
-                raw=json.dumps(item, ensure_ascii=False).encode("utf-8"),
+                raw=_encode_payload(item),
             )
             for index, item in enumerate(request.payloads or [], 1)
         ]
@@ -236,6 +325,31 @@ def _rules(document: dict[str, Any] | None, yaml_text: str | None) -> RulesConfi
             for error in exc.errors()
         )
         raise HTTPException(status_code=400, detail=f"invalid rules: {details}") from exc
+
+
+def _ensure_offline(rules: RulesConfig) -> None:
+    """USPS verification is a CLI opt-in; the HTTP service stays stateless."""
+    if rules.geo.verify.enabled:
+        raise HTTPException(
+            status_code=400,
+            detail="USPS verification is CLI-only; remove geo.verify from API rules",
+        )
+
+
+def _encode_text(text: str) -> bytes:
+    """Encode text, returning 400 for an unpaired surrogate instead of a 500."""
+    try:
+        return text.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail="payload text contains an unpaired surrogate",
+        ) from exc
+
+
+def _encode_payload(payload: Any) -> bytes:
+    """Serialize a parsed payload, returning 400 for unpaired surrogates."""
+    return _encode_text(json.dumps(payload, ensure_ascii=False))
 
 
 app = create_app()

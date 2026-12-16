@@ -4,6 +4,37 @@ All notable changes to Assay are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.7.0] - 2026-12-16
+
+### Security
+
+- The HTTP API now uses an explicit no-retrieval schema registry. Absolute `file:` and
+  `http(s)` `$ref` values can no longer read local files or make outbound requests.
+- CLI file refs are confined to the schema directory, including through symlinks, and
+  Windows file URIs are handled with `url2pathname`.
+- API rules that enable USPS verification are rejected with `400`; the service cannot
+  call USPS or write the verification cache.
+- Request bodies are capped before JSON parsing. Oversized single payloads and lone
+  UTF-16 surrogates return controlled `413`/`400` responses.
+
+### Fixed
+
+- NDJSON files over `--max-bytes` emit an explicit truncation finding instead of
+  silently reporting a clean prefix; stdin obeys the same cap.
+- Redaction compiles one matcher per batch. A redacted 2,000-payload demo dropped from
+  roughly 137 seconds to 2 seconds in local measurement.
+- `assay ticket --no-redact` builds the report without redaction, so derived hints are
+  retained with the raw previews.
+- Compare rules emit a finding when both sides resolve to different numbers of values
+  instead of silently dropping the tail.
+- The browser sends the original source slice, preserving BOM findings; malformed
+  pretty-printed arrays no longer look like NDJSON.
+
+### Build
+
+- The Docker image installs from `uv.lock`, includes the API extra, and CI pins the uv
+  version.
+
 ## [1.6.0] - 2026-12-16
 
 ### Fixed

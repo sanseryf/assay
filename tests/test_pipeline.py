@@ -173,6 +173,33 @@ def test_oversized_file_is_sliced_not_read_whole(tmp_path: Path) -> None:
     assert len(payloads[0].raw) == 10
 
 
+def test_oversized_ndjson_reports_truncation_instead_of_a_clean_prefix(
+    tmp_path: Path,
+) -> None:
+    batch = tmp_path / "batch.ndjson"
+    first = b'{"id": 1}\n'
+    second = b'{"id": 2}\n'
+    third = b'{"id": 3}\n'
+    batch.write_bytes(first + second + third)
+    payloads = list(read_payloads([str(batch)], max_bytes=len(first) + len(second)))
+    assert [item.payload_id.rsplit(":", 1)[-1] for item in payloads] == [
+        "1",
+        "2",
+        "truncated",
+    ]
+    assert payloads[-1].oversized
+    report = Pipeline().run(payloads)
+    assert any(group.rule == "input-too-large" for group in report.groups)
+
+
+def test_stdin_respects_the_byte_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = SimpleNamespace(buffer=io.BytesIO(b"0123456789"))
+    monkeypatch.setattr(sys, "stdin", fake)
+    payloads = list(read_payloads(["-"], max_bytes=4))
+    assert payloads[0].raw == b"0123"
+    assert payloads[0].oversized
+
+
 def test_stdin_is_one_payload(monkeypatch: pytest.MonkeyPatch) -> None:
     fake = SimpleNamespace(buffer=io.BytesIO(b'{"id": 1}'))
     monkeypatch.setattr(sys, "stdin", fake)
