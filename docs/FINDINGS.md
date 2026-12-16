@@ -2,7 +2,7 @@
 
 This ledger is the durable record of review findings. New reviews add IDs and evidence;
 fixed items keep their ID and move to Fixed so they are not re-reported without a
-regression. Current release: 1.8.0.
+regression. Current release: 1.9.0.
 
 ## Fixed in 1.8.0
 
@@ -17,7 +17,7 @@ regression. Current release: 1.8.0.
 | AS-007 | Medium | Browser ticket labels could claim redaction when raw values were shown; uploaded BOMs and malformed NDJSON boundary records were mishandled. | Ticket labels follow `report.redacted`; uploads preserve BOM; two parseable lines keep a malformed boundary record in the batch. |
 | AS-008 | Medium | HTML exports lacked verdict, label, fingerprint and explicit redaction state. | HTML summary/footer/group cards now carry verdict, label, fingerprint and redaction state. |
 
-## Fixed on main, pending release
+## Fixed in 1.9.0
 
 | ID | Severity | Finding | Evidence / regression test |
 | --- | --- | --- | --- |

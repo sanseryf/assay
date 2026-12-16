@@ -1,8 +1,8 @@
 # Assay walkthrough video
 
-[Watch the Assay walkthrough](assay-demo.mp4) (14.5 seconds, 1440x900, captioned, no audio).
+[Watch the Assay walkthrough](assay-demo.mp4) (14.4 seconds, 1440x900, captioned, no audio).
 
-The recording uses the real Assay 1.8.0 web UI and the shipped examples. It shows:
+The recording uses the real Assay 1.9.0 web UI and the shipped examples. It shows:
 
 1. Uploading a 2,000-record NDJSON batch, its Draft 2020-12 schema and team rules.
 2. Running the check: 9,270 findings collapse into 19 ranked groups, with an editor

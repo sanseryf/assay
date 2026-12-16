@@ -4,7 +4,7 @@ All notable changes to Assay are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [1.9.0] - 2026-12-16
 
 ### Fixed
 
@@ -246,14 +246,6 @@ All notable changes to Assay are recorded here. The format follows
 
 - The old inline paste page is gone; the route now renders `templates/index.html`.
 - The API extra now includes Jinja2.
-
-## [Unreleased]
-
-### Changed
-
-- **M8 is built in the separate Switchyard project (v0.1.0).** Assay remains the
-  validation service; Switchyard verifies GitHub signatures, dedupes delivery ids,
-  routes and retries, and stores Assay's grouped report on every dead letter.
 
 ## [1.0.0] - 2026-11-24
 

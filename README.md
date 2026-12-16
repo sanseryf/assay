@@ -6,7 +6,7 @@
 > every error at once, pins each finding to a path, and groups the findings by root cause.
 > You fix one mapping instead of reading 4,000 identical failures.
 
-**Status: v1.8. Milestones M1–M7 are built and tested.** Syntax, schema, setup rules,
+**Status: v1.9.0. Milestones M1–M7 are built and tested.** Syntax, schema, setup rules,
 string quality, offline geography, USPS verification (opt-in), redaction, HTML/SARIF
 reports, a web UI with a CodeMirror editor, ticket generation and Jira Cloud
 create/update, an HTTP API, and a Docker image. The Switchyard validation stage (M8)
@@ -25,7 +25,6 @@ The masthead toggle switches to a warm parchment day scheme and remembers the ch
 [Play the 14-second captioned walkthrough](docs/demo/assay-demo.mp4). It runs the real
 web UI against the committed 2,000-record demo, including redaction and the stale-report
 guard. Details are in [docs/demo/README.md](docs/demo/README.md).
-
 ## The 2,000-payload demo
 
 ```text
