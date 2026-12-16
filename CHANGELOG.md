@@ -4,6 +4,33 @@ All notable changes to Assay are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.5.0] - 2026-12-16
+
+### Fixed
+
+- **Invalid schemas returned HTTP 500.** Both `/assay` and `/assay/batch` now return
+  `400` with `invalid schema: ...` instead of an unhandled `SchemaError`. The CLI
+  already exited 3; the API now matches it.
+- **Ticket redaction note was always "redacted".** Tickets produced with `--no-redact`
+  now say `Values are NOT redacted` and carry `redacted: false` in the JSON model.
+
+### Added
+
+- `assay ticket --list` prints the numbered groups with path, severity, payload and
+  finding counts, fingerprint and Jira label, so callers can choose a group.
+- `--group` accepts the `assay-...` ticket label as well as a number or fingerprint.
+- The editor gains **Format** (pretty-print JSON, one value per line for a batch) and
+  **Clear** (reset the payload while keeping the schema and rules).
+- Layer filters reset when a new report has no groups in the selected layer.
+
+### Documentation
+
+- Every module, class and function in `src/assay` now has a docstring; 295 definitions
+  in total. `tests/test_docs.py` fails if one is missing.
+- [docs/MODULES.md](docs/MODULES.md) maps each module to the README or ARCHITECTURE
+  section that explains it and to its tests.
+- README and ARCHITECTURE updated for the current CLI, web UI, tickets and module map.
+
 ## [1.4.0] - 2026-11-26
 
 ### Added

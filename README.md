@@ -6,7 +6,7 @@
 > every error at once, pins each finding to a path, and groups the findings by root cause.
 > You fix one mapping instead of reading 4,000 identical failures.
 
-**Status: v1.4. Milestones M1–M7 are built and tested.** Syntax, schema, setup rules,
+**Status: v1.5. Milestones M1–M7 are built and tested.** Syntax, schema, setup rules,
 string quality, offline geography, USPS verification (opt-in), redaction, HTML/SARIF
 reports, a web UI with a CodeMirror editor, ticket generation and Jira Cloud
 create/update, an HTTP API, and a Docker image. The Switchyard validation stage (M8)
@@ -233,7 +233,9 @@ at its location, and the two directions are linked:
 The schema and rules fields accept uploads or drops, and a JSON or NDJSON file can be
 dropped straight onto the editor. Each group card expands to show the records it hit,
 with the payload id, concrete path and a redacted value preview. Filters narrow the
-report by layer and severity.
+report by layer and severity, and reset themselves when a new report has no matching
+layer. `Format` pretty-prints the payload (one value per line for a batch); `Clear`
+resets only the payload, leaving the schema and rules in place.
 
 The report can be downloaded as JSON or as the standalone HTML format. Each group also
 offers a redacted ticket in Markdown, Jira wiki markup or Jira's Atlassian Document
@@ -271,6 +273,10 @@ Cloud:
 # Markdown for GitHub, Linear or a wiki
 assay ticket payload.json --schema schema.json --group 1
 
+# See the numbered groups first, then pick one by number, fingerprint or label
+assay ticket payload.json --schema schema.json --list
+assay ticket payload.json --schema schema.json --group assay-schema-type-members-zip-...
+
 # Jira wiki markup, or ADF for the Jira API
 assay ticket payload.json --schema schema.json --format jira
 assay ticket payload.json --schema schema.json --format adf
@@ -279,10 +285,11 @@ assay ticket payload.json --schema schema.json --format adf
 assay ticket payload.json --schema schema.json --output ticket.md
 ```
 
-`--group` accepts a 1-based number or a fingerprint. The ticket contains one failing
-record, the expected value from the schema, the actual value as a shape, the affected
-count, the fix hint, the raw fingerprint and a stable `assay-...` label. Values are
-redacted by default; `--no-redact` is deliberate and explicit.
+`--group` accepts a 1-based number, a fingerprint or the `assay-...` ticket label; use
+`--list` to see all three. The ticket contains one failing record, the expected value
+from the schema, the actual value as a shape, the affected count, the fix hint, the raw
+fingerprint and a stable `assay-...` label. Values are redacted by default; `--no-redact`
+is deliberate and explicit, and the Markdown ticket says which mode produced it.
 
 To create or update an issue, install the optional Jira dependency and provide
 credentials in the environment:
@@ -555,23 +562,27 @@ src/assay/
   templates/     the HTML shell for the web UI
   static/        the UI stylesheet, bundled script and favicon
   static/fonts/  self-hosted Fraunces, Inter and JetBrains Mono, with OFL licenses
-ui/              CodeMirror source, esbuild build and a browser smoke test
-tickets.py       minimal repro, expected/actual values and the ticket renderers
-jira.py          Jira Cloud client: search by label, create or comment
+  tickets.py     minimal repro, expected/actual values and the ticket renderers
+  jira.py        Jira Cloud client: search by label, create or comment
   cli.py         Typer app and the exit-code contract
-ARCHITECTURE.md  the full design; unbuilt sections are marked planned
+ui/              CodeMirror source, esbuild build and a browser smoke test
+ARCHITECTURE.md  the design and decisions behind the pipeline
 NOTICE.md        attribution for the bundled GeoNames and Census data
 Dockerfile       python:3.12-slim image with the CLI on the entry point
 examples/        schema, rules, deterministic 2,000-payload generator, sample reports
-tests/           unit, golden, CLI, property-based, API, fixtures
+tests/           unit, golden, CLI, property-based, API, docs, fixtures
 ```
+
+[docs/MODULES.md](docs/MODULES.md) maps every module to the README or ARCHITECTURE
+section that explains it, and to its tests. Every module, class and function in
+`src/assay` has a docstring; `tests/test_docs.py` enforces that.
 
 ## Limitations, stated plainly
 
 - **USPS verification is tested against mocked responses**, not against the live API in
   this repository's CI. Live behaviour depends on your credentials and USPS availability.
 - **The Switchyard validation stage (M8) lives in a separate project** (Switchyard
-  v0.1.0); this repository ships the HTTP API it calls.
+  v0.4.0); this repository ships the HTTP API it calls.
 - PO-box-only and "unique" ZIP types are not known without USPS-licensed data, so a
   residential check catches a written PO Box but not a ZIP that only serves them.
 - Redaction shapes values and scrubs them from hints, but it is not a guarantee about

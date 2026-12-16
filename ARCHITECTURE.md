@@ -2,19 +2,22 @@
 
 > A JSON payload error identifier. Assay takes one payload or ten thousand, runs them through layered checks (syntax, schema, setup rules, string quality, and geographic validation), then **groups every error by root cause** so you fix one mapping instead of reading 4,000 identical failures.
 
-> **Implementation status (v1.0).** This document is the target design. **Milestones
-> M1–M7 are built, tested and shipped:** syntax, schema, setup rules, string quality,
-> offline geography, opt-in USPS verification, grouping, redaction, HTML/SARIF, the HTTP
-> API with a paste-in page, and Docker. **M8 is built in the separate Switchyard
-> project** (v0.1.0): signed ingest, routing, retries and a DLQ that stores the grouped
-> report. The README describes what runs in this repository.
+> **Implementation status (v1.5).** This document is the target design and the record
+> of how it was built. **Milestones M1–M7 are built, tested and shipped:** syntax,
+> schema, setup rules, string quality, offline geography, opt-in USPS verification,
+> grouping, redaction, HTML/SARIF, the HTTP API and web UI, tickets and Jira, and
+> Docker. **M8 is built in the separate Switchyard project** (v0.4.0): signed ingest,
+> routing, retries and a DLQ that stores the grouped report. The README is the user
+> guide; [docs/MODULES.md](docs/MODULES.md) maps modules to the sections that explain
+> them.
 
 **Stack today:** Python 3.11+ · jsonschema (Draft 2020-12) · ftfy · PyYAML · Pydantic ·
 usaddress · SQLite (bundled ZIP reference and USPS cache) · USPS Addresses API v3 (opt-in) ·
-Typer (CLI) · Rich (terminal reports) · FastAPI + uvicorn (optional API and web page) ·
+Typer (CLI) · Rich (terminal reports) · FastAPI + uvicorn (API and web UI) · Jinja2 ·
+CodeMirror 6 + jsonc-parser (UI bundle, built with esbuild) · httpx (optional Jira client) ·
 pytest + Hypothesis · Docker · GitHub Actions (ruff → mypy --strict → pytest → docker)
 
-**Stack planned:** Switchyard integration (M8)
+**Stack planned:** nothing in the original M1–M8 scope.
 
 ---
 
@@ -411,8 +414,15 @@ the web UI, and `GET /health` reports the version. Switchyard (a separate projec
 v0.1.0) consumes that endpoint as a validation stage: a payload Assay rejects goes to its
 dead-letter queue with the grouped report attached, so the DLQ explains itself.
 
-The web UI (v1.1) is a no-build HTML page served by the same FastAPI app. It posts to
-`POST /assay/batch`, renders the grouped report, and can redact values before sending.
+The web UI is a small Jinja page served by the same FastAPI app, backed by a committed
+CodeMirror 6 bundle built from `ui/`. It posts to `POST /assay/batch`, maps report paths
+onto editor ranges, renders the grouped report as expandable cards, and can redact values
+before sending. `POST /assay/export/html` returns the standalone HTML report.
+`POST /assay` accepts a single payload and returns the same report shape.
+
+`assay ticket` and the UI build a minimal repro for one group; the CLI can also create a
+Jira Cloud issue or comment on the existing one by its `assay-...` label. See the README
+section "Tickets and Jira" for the formats and credentials.
 
 ```mermaid
 sequenceDiagram
