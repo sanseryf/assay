@@ -4,3 +4,5 @@
 
 # Fixtures are deliberately byte-exact (BOM, cp1252 bytes, truncated text).
 tests/fixtures/** -text
+docs/demo/*.mp4 binary
+docs/demo/*.png binary

@@ -18,6 +18,14 @@ repository.
 
 The masthead toggle switches to a warm parchment day scheme and remembers the choice.
 
+## Watch it run
+
+[![Assay walkthrough poster](docs/demo/assay-demo-poster.png)](docs/demo/assay-demo.mp4)
+
+[Play the 14-second captioned walkthrough](docs/demo/assay-demo.mp4). It runs the real
+web UI against the committed 2,000-record demo, including redaction and the stale-report
+guard. Details are in [docs/demo/README.md](docs/demo/README.md).
+
 ## The 2,000-payload demo
 
 ```text
