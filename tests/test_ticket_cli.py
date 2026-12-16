@@ -56,6 +56,41 @@ def test_ticket_prints_adf(inputs: tuple[Path, Path], capsys: pytest.CaptureFixt
     assert document["type"] == "doc"
 
 
+def test_ticket_lists_groups_before_building_one(
+    inputs: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    payload, schema = inputs
+    code = run(["ticket", str(payload), "--schema", str(schema), "--list"])
+    assert code == 0
+    output = capsys.readouterr().out
+    assert "PATH / FINGERPRINT" in output
+    assert "members[*].zip" in output
+    assert "assay-schema-" in output
+
+
+def test_ticket_accepts_the_listed_label(
+    inputs: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    payload, schema = inputs
+    assert run(["ticket", str(payload), "--schema", str(schema), "--list"]) == 0
+    listing = capsys.readouterr().out
+    label = listing.split("label: ", 1)[1].splitlines()[0].strip()
+    code = run(["ticket", str(payload), "--schema", str(schema), "--group", label])
+    assert code == 0
+    assert label in capsys.readouterr().out
+
+
+def test_ticket_no_redact_is_explicit(
+    inputs: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    payload, schema = inputs
+    code = run(["ticket", str(payload), "--schema", str(schema), "--no-redact"])
+    assert code == 0
+    output = capsys.readouterr().out
+    assert "NOT redacted" in output
+    assert "7030" in output
+
+
 def test_ticket_writes_a_file(
     inputs: tuple[Path, Path], tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

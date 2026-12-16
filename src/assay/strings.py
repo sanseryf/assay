@@ -64,6 +64,7 @@ def check(
 
 
 def _check_string(path: str, value: str, payload_id: str) -> list[Finding]:
+    """Run all string-quality detectors against one value."""
     findings = [
         finding
         for finding in (
@@ -82,6 +83,7 @@ def _check_string(path: str, value: str, payload_id: str) -> list[Finding]:
 
 
 def _mojibake(path: str, value: str, payload_id: str) -> Finding | None:
+    """Detect mojibake and suggest the repaired text."""
     if not value or badness(value) == 0:
         return None
     repaired = ftfy.fix_text(value)
@@ -100,6 +102,7 @@ def _mojibake(path: str, value: str, payload_id: str) -> Finding | None:
 
 
 def _zero_width(path: str, value: str, payload_id: str) -> Finding | None:
+    """Detect zero-width characters."""
     char = next((item for item in value if item in ZERO_WIDTH), None)
     if char is None:
         return None
@@ -116,6 +119,7 @@ def _zero_width(path: str, value: str, payload_id: str) -> Finding | None:
 
 
 def _non_breaking_space(path: str, value: str, payload_id: str) -> Finding | None:
+    """Detect non-breaking spaces."""
     char = next((item for item in value if item in NON_BREAKING_SPACE), None)
     if char is None:
         return None
@@ -132,6 +136,7 @@ def _non_breaking_space(path: str, value: str, payload_id: str) -> Finding | Non
 
 
 def _control_characters(path: str, value: str, payload_id: str) -> Finding | None:
+    """Detect control characters."""
     char = next(
         (
             item
@@ -155,6 +160,7 @@ def _control_characters(path: str, value: str, payload_id: str) -> Finding | Non
 
 
 def _whitespace(path: str, value: str, payload_id: str) -> Finding | None:
+    """Detect leading or trailing whitespace."""
     if not value or value == value.strip():
         return None
     return Finding(
@@ -170,6 +176,7 @@ def _whitespace(path: str, value: str, payload_id: str) -> Finding | None:
 
 
 def _double_encoded(path: str, value: str, payload_id: str) -> Finding | None:
+    """Detect double-encoded text."""
     stripped = value.strip()
     if not stripped or stripped[0] not in "{[":
         return None
@@ -192,6 +199,7 @@ def _double_encoded(path: str, value: str, payload_id: str) -> Finding | None:
 
 
 def _replacement_character(path: str, value: str, payload_id: str) -> Finding | None:
+    """Detect U+FFFD replacement characters."""
     if REPLACEMENT not in value:
         return None
     return Finding(
@@ -207,6 +215,7 @@ def _replacement_character(path: str, value: str, payload_id: str) -> Finding | 
 
 
 def _mixed_script(path: str, value: str, payload_id: str) -> Finding | None:
+    """Detect mixed scripts in one token."""
     token = next(_foreign_token(value), None)
     if token is None:
         return None
@@ -223,6 +232,7 @@ def _mixed_script(path: str, value: str, payload_id: str) -> Finding | None:
 
 
 def _foreign_token(value: str) -> Iterator[str]:
+    """Yield tokens written in a different script."""
     for token in value.split():
         scripts = {_script(char) for char in token if char.isalpha()}
         scripts.discard("")
@@ -231,5 +241,6 @@ def _foreign_token(value: str) -> Iterator[str]:
 
 
 def _script(char: str) -> str:
+    """Return the Unicode script for one character."""
     name = unicodedata.name(char, "")
     return name.split(" ", 1)[0] if " " in name else ""

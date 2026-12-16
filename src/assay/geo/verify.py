@@ -39,6 +39,8 @@ class VerificationError(Exception):
 
 @dataclass(frozen=True, slots=True)
 class VerifiedAddress:
+    """A normalized address returned by USPS."""
+
     line1: str
     line2: str
     city: str
@@ -48,20 +50,27 @@ class VerifiedAddress:
     deliverable: bool = True
 
     def as_text(self) -> str:
+        """Format the address for hints and reports."""
         unit = f" {self.line2}" if self.line2 else ""
         plus4 = f"-{self.zip4}" if self.zip4 else ""
         return f"{self.line1}{unit}, {self.city}, {self.state} {self.zip}{plus4}"
 
 
 class Verifier(Protocol):
-    def verify(self, address: dict[str, str]) -> VerifiedAddress | None: ...
+    """Protocol for an address verifier, real or mocked."""
+
+    def verify(self, address: dict[str, str]) -> VerifiedAddress | None:
+        """Return the verified address, or None when USPS finds no match."""
+        ...
 
 
 def _default_transport(req: request.Request, timeout: float) -> Any:
+    """Open a URL request with the given timeout."""
     return request.urlopen(req, timeout=timeout)
 
 
 def cache_key(address: dict[str, str]) -> str:
+    """Hash normalized address fields for the verification cache."""
     raw = "|".join(
         " ".join(str(address.get(key, "")).upper().split())
         for key in ("line1", "line2", "city", "state", "zip")
@@ -85,6 +94,7 @@ class UspsVerifier:
         clock: Callable[[], float] = time.time,
         sleep: Callable[[float], None] = time.sleep,
     ) -> None:
+        """Create a verifier with credentials, cache and throttle state."""
         if not client_id or not client_secret:
             raise VerificationError(
                 "USPS verification needs USPS_CLIENT_ID and USPS_CLIENT_SECRET in the "
@@ -112,6 +122,7 @@ class UspsVerifier:
 
     @classmethod
     def from_env(cls, **kwargs: Any) -> UspsVerifier:
+        """Build a verifier from USPS_CLIENT_ID and USPS_CLIENT_SECRET."""
         return cls(
             os.environ.get("USPS_CLIENT_ID", ""),
             os.environ.get("USPS_CLIENT_SECRET", ""),
@@ -121,6 +132,7 @@ class UspsVerifier:
     # ------------------------------------------------------------------ public
 
     def verify(self, address: dict[str, str]) -> VerifiedAddress | None:
+        """Verify an address, using the cache when possible."""
         key = cache_key(address)
         found, cached = self._cache_get(key)
         if found:
@@ -131,17 +143,21 @@ class UspsVerifier:
         return result
 
     def close(self) -> None:
+        """Close the verification cache."""
         self._cache.close()
 
     def __enter__(self) -> UspsVerifier:
+        """Return this verifier for use in a with statement."""
         return self
 
     def __exit__(self, *_: object) -> None:
+        """Close the verification cache when leaving a with statement."""
         self.close()
 
     # ------------------------------------------------------------------ HTTP
 
     def _fetch(self, address: dict[str, str]) -> VerifiedAddress | None:
+        """Call the USPS API and translate a response into an address."""
         self._throttle()
         token = self._access_token()
         params = parse.urlencode(
@@ -166,6 +182,7 @@ class UspsVerifier:
         return _parse_response(payload)
 
     def _access_token(self) -> str:
+        """Return a cached OAuth token, refreshing it before expiry."""
         if self._token is not None and self._clock() - self._token[1] < 3_000:
             return self._token[0]
         body = parse.urlencode(
@@ -193,6 +210,7 @@ class UspsVerifier:
         return self._token[0]
 
     def _throttle(self) -> None:
+        """Sleep if needed to respect the requests-per-minute limit."""
         if self._min_interval <= 0:
             return
         wait = self._min_interval - (self._clock() - self._last_request)
@@ -218,6 +236,7 @@ class UspsVerifier:
         return True, VerifiedAddress(**data)
 
     def _cache_put(self, key: str, result: VerifiedAddress | None) -> None:
+        """Store a verification result, including a no-match."""
         payload = json.dumps(asdict(result) if result is not None else None)
         self._cache.execute(
             "INSERT OR REPLACE INTO verification (cache_key, fetched, payload) VALUES (?, ?, ?)",
@@ -247,6 +266,7 @@ def _parse_response(payload: dict[str, Any]) -> VerifiedAddress | None:
 
 
 def _default_cache_path() -> Path:
+    """Choose the default SQLite path for the verification cache."""
     root = os.environ.get("ASSAY_CACHE_DIR")
     base = Path(root) if root else Path.home() / ".cache" / "assay"
     return base / "usps-verification.sqlite"

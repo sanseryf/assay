@@ -53,6 +53,7 @@ footer {{ margin-top: 2rem; color: #666; font-size: .85rem; }}
 
 
 def _summary(report: Report) -> str:
+    """One-line summary used at the top of HTML and text reports."""
     return (
         f"{report.payloads_scanned:,} payloads · {report.payloads_clean:,} clean · "
         f"{report.payloads_failed:,} with findings · {report.findings_total:,} findings · "
@@ -61,6 +62,7 @@ def _summary(report: Report) -> str:
 
 
 def _html_group(index: int, group: Group) -> str:
+    """Render one escaped HTML group card."""
     samples = (
         f'<p class="samples">e.g. {html.escape(", ".join(group.sample_values))}</p>'
         if group.sample_values
@@ -115,6 +117,7 @@ def to_sarif(report: Report) -> str:
 
 
 def _sarif_result(group: Group) -> dict[str, Any]:
+    """Build one SARIF result with its representative location."""
     sample = group.findings[0] if group.findings else None
     payload_id = sample.payload_id if sample is not None else ""
     line = sample.line if sample is not None and sample.line is not None else 1
@@ -141,6 +144,7 @@ def _sarif_result(group: Group) -> dict[str, Any]:
 
 
 def _sarif_message(group: Group) -> str:
+    """Combine the message and hint for a SARIF result."""
     text = group.message
     if group.hint:
         text = f"{text}. {group.hint}"

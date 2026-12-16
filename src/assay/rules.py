@@ -63,6 +63,8 @@ class ConfigError(Exception):
 
 
 class _Rule(BaseModel):
+    """Base fields shared by every setup rule."""
+
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     id: str = Field(min_length=1)
@@ -73,11 +75,13 @@ class _Rule(BaseModel):
     @field_validator("severity", mode="before", check_fields=False)
     @classmethod
     def _lowercase_severity(cls, value: object) -> object:
+        """Accept lowercase severity strings from YAML."""
         return coerce_severity(value) if isinstance(value, str) else value
 
     @field_validator("path", "left", "right", "key", check_fields=False)
     @classmethod
     def _valid_path(cls, value: str) -> str:
+        """Validate a JSON path expression."""
         try:
             parse(value)
         except PathError as exc:
@@ -87,6 +91,7 @@ class _Rule(BaseModel):
     @field_validator("paths", check_fields=False)
     @classmethod
     def _valid_paths(cls, value: list[str] | None) -> list[str] | None:
+        """Validate a list of JSON path expressions."""
         for item in value or ():
             try:
                 parse(item)
@@ -96,6 +101,8 @@ class _Rule(BaseModel):
 
 
 class CompareRule(_Rule):
+    """Compare two paths with an operator; emit when the test fails."""
+
     kind: Literal["compare"]
     left: str
     op: Literal["<=", "<", ">=", ">", "==", "!="]
@@ -103,6 +110,8 @@ class CompareRule(_Rule):
 
 
 class RequiredIfRule(_Rule):
+    """Require a sibling field when another field equals a value."""
+
     kind: Literal["required_if"]
     path: str
     equals: str | int | bool
@@ -110,6 +119,8 @@ class RequiredIfRule(_Rule):
 
 
 class ConstantSmellRule(_Rule):
+    """Warn when a field is almost constant across a batch."""
+
     kind: Literal["constant_smell"]
     path: str
     threshold: float = Field(default=0.95, ge=0.0, le=1.0)
@@ -118,6 +129,8 @@ class ConstantSmellRule(_Rule):
 
 
 class PlaceholderRule(_Rule):
+    """Warn when fields contain known placeholder values."""
+
     kind: Literal["placeholder"]
     paths: list[str] | None = None
     values: list[str] = Field(default_factory=lambda: list(DEFAULT_PLACEHOLDERS))
@@ -125,6 +138,8 @@ class PlaceholderRule(_Rule):
 
 
 class CaseDriftRule(_Rule):
+    """Warn when a field's casing varies across records."""
+
     kind: Literal["case_drift"]
     path: str
     min_records: int = Field(default=3, ge=2)
@@ -132,11 +147,15 @@ class CaseDriftRule(_Rule):
 
 
 class DuplicateRecordsRule(_Rule):
+    """Warn when a key repeats across payloads."""
+
     kind: Literal["duplicate_records"]
     key: str
 
 
 class TypeInconsistencyRule(_Rule):
+    """Warn when a field's JSON type varies across records."""
+
     kind: Literal["type_inconsistency"]
     paths: list[str] | None = None
     min_records: int = Field(default=5, ge=2)
@@ -156,6 +175,8 @@ Rule = Annotated[
 
 
 class StringsConfig(BaseModel):
+    """String-layer switches and per-path maximum lengths."""
+
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     enabled: bool = True
@@ -164,6 +185,7 @@ class StringsConfig(BaseModel):
     @field_validator("max_length")
     @classmethod
     def _valid_paths(cls, value: dict[str, int]) -> dict[str, int]:
+        """Validate the keys of the max_length paths."""
         for expr in value:
             try:
                 parse(expr)
@@ -185,6 +207,7 @@ class GeoAddressConfig(BaseModel):
     @field_validator("path")
     @classmethod
     def _valid_path(cls, value: str) -> str:
+        """Validate the address path."""
         try:
             parse(value)
         except PathError as exc:
@@ -194,6 +217,7 @@ class GeoAddressConfig(BaseModel):
     @field_validator("household_key")
     @classmethod
     def _valid_optional_path(cls, value: str | None) -> str | None:
+        """Validate an optional path."""
         if value is not None:
             try:
                 parse(value)
@@ -225,6 +249,7 @@ class GeoConfig(BaseModel):
     @field_validator("employer_address")
     @classmethod
     def _valid_employer_path(cls, value: str | None) -> str | None:
+        """Validate the employer address path."""
         if value is not None:
             try:
                 parse(value)
@@ -234,6 +259,7 @@ class GeoConfig(BaseModel):
 
     @property
     def active(self) -> bool:
+        """True when any geographic check is configured."""
         return self.enabled and bool(self.addresses)
 
 
@@ -250,6 +276,7 @@ class RulesConfig(BaseModel):
 
     @model_validator(mode="after")
     def _unique_rule_ids(self) -> RulesConfig:
+        """Reject duplicate rule ids."""
         identifiers = [rule.id for rule in self.rules]
         duplicates = {item for item in identifiers if identifiers.count(item) > 1}
         if duplicates:

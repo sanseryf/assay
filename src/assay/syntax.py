@@ -39,6 +39,7 @@ class _NonFinite(ValueError):
     """Raised by :func:`_reject_constant` so NaN/Infinity never parse as numbers."""
 
     def __init__(self, token: str) -> None:
+        """Store the non-finite token for a JSON number."""
         super().__init__(token)
         self.token = token
 
@@ -59,6 +60,7 @@ class _DuplicateDict(dict[str, Any]):
     __slots__ = ("duplicates",)
 
     def __init__(self, pairs: list[tuple[str, Any]]) -> None:
+        """Record duplicate keys while preserving the last value."""
         super().__init__()
         self.duplicates: list[str] = []
         for key, value in pairs:
@@ -198,6 +200,7 @@ def _diagnose(text: str, error: json.JSONDecodeError, payload_id: str) -> list[F
     candidates: list[tuple[int, Finding]] = []
 
     def add(pos: int, rule: str, message: str, hint: str, preview: str | None = None) -> None:
+        """Stage a finding at a text position for the chosen detector."""
         candidates.append(
             (
                 pos,
@@ -413,6 +416,7 @@ def _finding(
     hint: str | None = None,
     preview: str | None = None,
 ) -> Finding:
+    """Build a syntax finding with line, column and text preview."""
     line = col = None
     if text is not None and pos is not None:
         line, col = _line_col(text, pos)

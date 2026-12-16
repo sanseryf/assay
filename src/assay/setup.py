@@ -52,10 +52,12 @@ Observation = tuple[str, str, Any]
 
 
 def _is_scalar(value: object) -> bool:
+    """True for JSON scalar values."""
     return not isinstance(value, dict | list)
 
 
 def _display(expr: str) -> str:
+    """Human-readable label for a path expression."""
     return expr[2:] if expr.startswith("$.") else expr
 
 
@@ -75,6 +77,7 @@ class SetupLayer:
     """Evaluate the configured setup rules over a payload, then over the batch."""
 
     def __init__(self, config: RulesConfig | None = None) -> None:
+        """Index rules by kind and initialize batch state."""
         self.config = config or RulesConfig()
         self._compare: list[CompareRule] = [
             rule for rule in self.config.rules if isinstance(rule, CompareRule)
@@ -115,6 +118,7 @@ class SetupLayer:
     # ------------------------------------------------------------------ per payload
 
     def check(self, document: Any, payload_id: str) -> list[Finding]:
+        """Run per-payload rules: compare, required_if, placeholder."""
         findings: list[Finding] = []
         for compare_rule in self._compare:
             findings.extend(self._check_compare(compare_rule, document, payload_id))
@@ -125,6 +129,7 @@ class SetupLayer:
         return findings
 
     def _check_compare(self, rule: CompareRule, document: Any, payload_id: str) -> list[Finding]:
+        """Run compare rules for one payload."""
         left = resolve(document, rule.left)
         right = resolve(document, rule.right)
         findings: list[Finding] = []
@@ -156,6 +161,7 @@ class SetupLayer:
     def _check_required(
         self, rule: RequiredIfRule, document: Any, payload_id: str
     ) -> list[Finding]:
+        """Run required_if rules for one payload."""
         required_expr = _sibling_expr(rule.path, rule.require)
         present = {path for path, _ in resolve(document, required_expr)}
         findings: list[Finding] = []
@@ -184,6 +190,7 @@ class SetupLayer:
     def _check_placeholder(
         self, rule: PlaceholderRule, document: Any, payload_id: str
     ) -> list[Finding]:
+        """Run placeholder rules for one payload."""
         placeholders = {value.casefold() for value in rule.values}
         findings: list[Finding] = []
         for path, value in _strings(document, rule.paths):
@@ -205,6 +212,7 @@ class SetupLayer:
     # ------------------------------------------------------------------ batch input
 
     def observe(self, document: Any, payload_id: str) -> None:
+        """Collect batch observations for constants, case drift, duplicates and types."""
         if self._truncated:
             return
         for constant_rule in self._constant:
@@ -250,6 +258,7 @@ class SetupLayer:
     def _type_candidates(
         self, document: Any, rule: TypeInconsistencyRule
     ) -> Iterator[tuple[str, Any]]:
+        """Collect values for type-inconsistency observations."""
         if rule.paths is None:
             yield from ((path, value) for path, value in leaf_paths(document) if _is_scalar(value))
             return
@@ -259,6 +268,7 @@ class SetupLayer:
                     yield path, value
 
     def _record(self, bucket: list[Observation], item: Observation) -> None:
+        """Record one batch observation."""
         if self._observations >= MAX_OBSERVATIONS:
             self._truncated = True
             return
@@ -268,6 +278,7 @@ class SetupLayer:
     # ------------------------------------------------------------------ batch output
 
     def finalize(self) -> list[Finding]:
+        """Turn batch observations into findings after the last payload."""
         findings: list[Finding] = []
         findings.extend(self._duplicate_findings)
         for constant_rule in self._constant:
@@ -279,6 +290,7 @@ class SetupLayer:
         return findings
 
     def _finalize_constant(self, rule: ConstantSmellRule) -> list[Finding]:
+        """Emit a constant-smell finding from collected values."""
         observations = self._constant_values[rule.id]
         if len(observations) < rule.min_records:
             return []
@@ -306,6 +318,7 @@ class SetupLayer:
         return findings
 
     def _finalize_case(self, rule: CaseDriftRule) -> list[Finding]:
+        """Emit case-drift findings from collected case values."""
         observations = self._case_values[rule.id]
         if len(observations) < rule.min_records:
             return []
@@ -335,6 +348,7 @@ class SetupLayer:
         return findings
 
     def _finalize_types(self, rule: TypeInconsistencyRule) -> list[Finding]:
+        """Emit type-inconsistency findings from observed types."""
         findings: list[Finding] = []
         for _, by_type in self._type_values[rule.id].items():
             if "string" not in by_type:
@@ -363,6 +377,7 @@ class SetupLayer:
     def duplicate_key_findings(
         self, payload_id: str, duplicates: Iterable[tuple[str, str]]
     ) -> list[Finding]:
+        """Report duplicate JSON keys detected by the payload scanner."""
         if not self.config.duplicate_keys:
             return []
         return [
@@ -396,6 +411,7 @@ class SetupLayer:
         hint: str | None,
         preview_value: str | None = None,
     ) -> Finding:
+        """Build a setup finding with the rule's severity and hint."""
         return Finding(
             layer=Layer.SETUP,
             rule=rule.id,
@@ -409,6 +425,7 @@ class SetupLayer:
 
 
 def _strings(document: Any, paths: list[str] | None) -> Iterator[tuple[str, str]]:
+    """Yield string values under the configured paths."""
     if paths is None:
         for path, value in walk(document):
             if isinstance(value, str):
@@ -421,6 +438,7 @@ def _strings(document: Any, paths: list[str] | None) -> Iterator[tuple[str, str]
 
 
 def _sibling_expr(expr: str, field: str) -> str:
+    """Build the sibling path expression for required_if."""
     head, _, _ = expr.rpartition(".")
     if not head:
         return f"$.{field}"
@@ -428,6 +446,7 @@ def _sibling_expr(expr: str, field: str) -> str:
 
 
 def _last_field(expr: str) -> str:
+    """Return the last field name in a path."""
     return expr.rpartition(".")[2]
 
 

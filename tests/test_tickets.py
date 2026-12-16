@@ -71,9 +71,19 @@ def test_ticket_is_minimal_and_redacted() -> None:
     assert item.path == "members[0].zip"
     assert item.actual == "####"
     assert item.repro == {"members": [{"zip": "####"}]}
+    assert item.redacted is True
     assert item.label.startswith("assay-schema-")
     assert "7030" not in json.dumps(item.repro)
     assert item.expected == "string, matching ^[0-9]{5}$"
+
+
+def test_unredacted_ticket_says_so() -> None:
+    group, payloads = check()
+    item = build_ticket(group, payloads, SCHEMA, redact=False)
+    assert item.redacted is False
+    assert item.actual == "7030"
+    assert item.repro["members"][0]["zip"] == 7030
+    assert "NOT redacted" in render(item, "markdown")
 
 
 def test_ticket_label_is_jira_safe_and_stable() -> None:

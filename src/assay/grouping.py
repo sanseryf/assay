@@ -57,6 +57,7 @@ def group_findings(findings: Iterable[Finding], *, correlate: bool = True) -> li
 
 
 def _rank_key(group: Group) -> tuple[float, int, int, int, str, str]:
+    """Sort key: impact, layer, severity, count, path, rule."""
     return (
         -group.impact,
         group.layer.rank,

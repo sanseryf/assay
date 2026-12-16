@@ -40,7 +40,7 @@ from .models import Group, Report
 from .pipeline import DEFAULT_MAX_BYTES, DEFAULT_MAX_DEPTH, Limits, Pipeline
 from .report import print_report, to_json, to_text
 from .rules import ConfigError, RulesConfig, load_config
-from .tickets import build_ticket, render
+from .tickets import build_ticket, render, ticket_label
 
 app = typer.Typer(
     add_completion=False,
@@ -61,6 +61,7 @@ class _Status(Exception):
     """
 
     def __init__(self, code: int) -> None:
+        """Store the process exit code carried past Typer."""
         super().__init__(code)
         self.code = code
 
@@ -72,6 +73,7 @@ def _fail(message: str) -> NoReturn:
 
 
 def _version_callback(value: bool) -> None:
+    """Print the version and exit when --version is set."""
     if value:
         typer.echo(f"assay {__version__}")
         raise typer.Exit()
@@ -225,6 +227,7 @@ def check(
 
 
 def _render(report: Report, report_format: str) -> str:
+    """Render a report as terminal text, JSON, HTML or SARIF."""
     if report_format == "json":
         return to_json(report)
     if report_format == "html":
@@ -235,6 +238,7 @@ def _render(report: Report, report_format: str) -> str:
 
 
 def _stdout_is_a_terminal() -> bool:
+    """True when rich is writing to an interactive console."""
     try:
         return bool(Console().is_terminal)
     except Exception:  # pragma: no cover - a broken stdout is not worth failing over
@@ -279,7 +283,12 @@ def ticket(
         "1",
         "--group",
         "-g",
-        help="1-based group number, or a fingerprint.",
+        help="1-based group number, a fingerprint, or the assay-... ticket label.",
+    ),
+    list_groups: bool = typer.Option(
+        False,
+        "--list",
+        help="List the report groups with their numbers and fingerprints, then exit.",
     ),
     output_format: str = typer.Option(
         "markdown",
@@ -387,6 +396,9 @@ def ticket(
 
     if report.payloads_scanned == 0:
         _fail("no payloads found in the given inputs")
+    if list_groups:
+        _print_groups(report)
+        return
     if not report.groups:
         _fail("no findings, so there is no ticket to build")
 
@@ -428,15 +440,36 @@ def ticket(
 
 
 def _select_group(report: Report, selector: str) -> Group:
+    """Resolve a 1-based group number or an exact fingerprint."""
     if selector.isdigit():
         index = int(selector)
         if index < 1 or index > len(report.groups):
             _fail(f"group {index} is out of range; the report has {len(report.groups)}")
         return report.groups[index - 1]
     for candidate in report.groups:
-        if candidate.fingerprint == selector:
+        if candidate.fingerprint == selector or ticket_label(candidate.fingerprint) == selector:
             return candidate
-    _fail(f"no group matches fingerprint {selector!r}")
+    _fail(f"no group matches fingerprint or label {selector!r}")
+
+
+def _print_groups(report: Report) -> None:
+    """Print a compact, copyable group table for `assay ticket --list`."""
+    if not report.groups:
+        typer.echo("no findings")
+        return
+    typer.echo(
+        f"{'#':>3}  {'SEVERITY':<8} {'LAYER':<7} {'PAYLOADS':>8} {'FINDINGS':>8}  "
+        "PATH / FINGERPRINT"
+    )
+    for index, group in enumerate(report.groups, 1):
+        typer.echo(
+            f"{index:>3}  {group.severity.value:<8} {group.layer.value:<7} "
+            f"{group.payloads_affected:>8} {group.count:>8}  {group.path}"
+        )
+        typer.echo(f"{'':>5}{group.fingerprint}")
+        typer.echo(f"{'':>5}label: {ticket_label(group.fingerprint)}")
+        if group.hint:
+            typer.echo(f"{'':>5}hint: {group.hint}")
 
 
 @app.command()
@@ -444,7 +477,7 @@ def serve(
     host: str = typer.Option("127.0.0.1", help="Interface to bind."),
     port: int = typer.Option(8000, help="Port to bind."),
 ) -> None:
-    """Serve the HTTP API and the paste-in page."""
+    """Serve the web UI, batch endpoint and single-payload API."""
     try:
         import uvicorn
 

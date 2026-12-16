@@ -44,6 +44,7 @@ class SchemaLayer:
     """Check documents against one compiled JSON Schema."""
 
     def __init__(self, schema: dict[str, Any], *, schema_id: str = "schema") -> None:
+        """Compile the schema and formats once for reuse."""
         Draft202012Validator.check_schema(schema)
         self.schema = schema
         self.schema_id = schema_id
@@ -100,6 +101,7 @@ class SchemaLayer:
         path: str,
         value_preview: str | None = None,
     ) -> Finding:
+        """Create a Draft 2020-12 validator with explicit format checking."""
         return Finding(
             layer=Layer.SCHEMA,
             rule=error.validator or "schema",

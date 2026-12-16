@@ -21,6 +21,8 @@ class JiraError(Exception):
 
 @dataclass(frozen=True, slots=True)
 class JiraConfig:
+    """Endpoint, credentials and project settings for Jira Cloud."""
+
     base_url: str
     email: str
     token: str
@@ -29,6 +31,7 @@ class JiraConfig:
     timeout: float = 20.0
 
     def __post_init__(self) -> None:
+        """Validate the Jira URL and project key."""
         if not self.base_url.startswith(("http://", "https://")):
             raise JiraError("Jira URL must start with http:// or https://")
         if not self.project.strip():
@@ -36,12 +39,15 @@ class JiraConfig:
 
 
 class JiraClient:
+    """HTTP client for Jira Cloud issue search, creation and comments."""
+
     def __init__(
         self,
         config: JiraConfig,
         *,
         transport: httpx.BaseTransport | None = None,
     ) -> None:
+        """Create an HTTP client with basic auth and an optional transport."""
         self.config = config
         self._client = httpx.Client(
             base_url=config.base_url.rstrip("/"),
@@ -51,15 +57,19 @@ class JiraClient:
         )
 
     def close(self) -> None:
+        """Close the underlying HTTP client."""
         self._client.close()
 
     def __enter__(self) -> JiraClient:
+        """Return this client for use in a with statement."""
         return self
 
     def __exit__(self, *_: object) -> None:
+        """Close the HTTP client when leaving a with statement."""
         self.close()
 
     def _request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
+        """Send a request and turn HTTP failures into JiraError."""
         try:
             response = self._client.request(method, path, **kwargs)
         except httpx.HTTPError as exc:
@@ -98,6 +108,7 @@ class JiraClient:
         raise JiraError("Jira search API not found on this instance")
 
     def create(self, ticket: Ticket) -> str:
+        """Create an issue with the ticket's ADF description and label."""
         fields = {
             "project": {"key": self.config.project},
             "issuetype": {"name": self.config.issue_type},
@@ -112,6 +123,7 @@ class JiraClient:
         return str(key)
 
     def comment(self, issue_key: str, ticket: Ticket) -> None:
+        """Add a new-observation comment to an existing issue."""
         body = {
             "body": {
                 "type": "doc",

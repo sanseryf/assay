@@ -62,6 +62,8 @@ ATTRIBUTION = (
 
 @dataclass
 class _Zip:
+    """One ZIP row while the reference database is assembled."""
+
     zip: str
     state: str = ""
     state_source: str = ""
@@ -72,6 +74,7 @@ class _Zip:
 
 
 def _read_geonames(path: Path, zips: dict[str, _Zip]) -> None:
+    """Yield ZIP, city and state rows from the GeoNames file."""
     with path.open(encoding="utf-8", newline="") as handle:
         for line in handle:
             fields = line.rstrip("\n").split("\t")
@@ -93,6 +96,7 @@ def _read_geonames(path: Path, zips: dict[str, _Zip]) -> None:
 
 
 def _read_census(path: Path, zips: dict[str, _Zip]) -> None:
+    """Yield ZIP and county rows from the Census ZCTA file."""
     with path.open(encoding="utf-8", newline="") as handle:
         reader = csv.DictReader(handle, delimiter="|")
         for row in reader:
@@ -117,6 +121,7 @@ def _read_census(path: Path, zips: dict[str, _Zip]) -> None:
 
 
 def _counties(entry: _Zip) -> list[tuple[str, float]]:
+    """Map ZIP codes to their county names."""
     if entry.census_land:
         total = sum(entry.census_land.values())
         if total > 0:
@@ -192,6 +197,7 @@ def build(
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Download the source files and build the bundled ZIP database."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--geonames", type=Path, required=True, help="GeoNames US.txt")
     parser.add_argument("--census", type=Path, help="Census ZCTA-county relationship file")

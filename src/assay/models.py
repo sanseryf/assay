@@ -52,10 +52,12 @@ class Severity(StrEnum):
 
     @property
     def weight(self) -> float:
+        """Impact multiplier used when ranking groups."""
         return _SEVERITY_WEIGHT[self]
 
     @property
     def rank(self) -> int:
+        """Tie-break order; errors outrank warnings and info."""
         return _SEVERITY_RANK[self]
 
 
@@ -131,6 +133,7 @@ class Group:
 
     @property
     def record_label(self) -> str:
+        """Pluralizable word for the affected-record count."""
         return "record" if self.payloads_affected == 1 else "records"
 
     def add(self, finding: Finding, max_samples: int = 3) -> None:
@@ -159,22 +162,27 @@ class Report:
 
     @property
     def findings_total(self) -> int:
+        """Total findings across all groups."""
         return sum(g.count for g in self.groups)
 
     @property
     def payloads_failed(self) -> int:
+        """Payloads with at least one finding."""
         return self.payloads_scanned - self.payloads_clean
 
     @property
     def errors(self) -> int:
+        """Number of error-severity findings."""
         return sum(g.count for g in self.groups if g.severity is Severity.ERROR)
 
     @property
     def warnings(self) -> int:
+        """Number of warning-severity findings."""
         return sum(g.count for g in self.groups if g.severity is Severity.WARNING)
 
     @property
     def infos(self) -> int:
+        """Number of info-severity findings."""
         return sum(g.count for g in self.groups if g.severity is Severity.INFO)
 
     @property

@@ -54,6 +54,7 @@ def summary_line(report: Report) -> Text:
 
 
 def _bullet_style(report: Report) -> str:
+    """Rich style for the severity bullet."""
     if report.errors:
         return "red"
     if report.warnings:
@@ -84,6 +85,7 @@ def build_report(report: Report) -> RenderGroup:
 
 
 def _groups_table(report: Report) -> Table:
+    """Build the Rich table of groups."""
     table = Table(
         box=box.SIMPLE_HEAD,
         show_edge=False,
@@ -113,6 +115,7 @@ def _groups_table(report: Report) -> Table:
 
 
 def _impact_bar(group: Group, largest: float) -> Text:
+    """Render a small impact bar for a group."""
     filled = max(1, round(_BAR_CELLS * group.impact / largest))
     return Text("█" * filled, style=_SEVERITY_STYLE.get(group.severity, ""))
 
@@ -127,6 +130,7 @@ def _where(group: Group) -> str:
 
 
 def _problem(group: Group) -> Text:
+    """Render the problem panel for one group."""
     text = Text(group.message)
     if group.sample_values:
         text.append("\n")

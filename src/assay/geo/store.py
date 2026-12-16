@@ -135,6 +135,7 @@ class ZipInfo:
 
     @property
     def preferred_city_display(self) -> str | None:
+        """Return the city name preferred for this ZIP."""
         return self.preferred_city.upper() if self.preferred_city else None
 
 
@@ -151,6 +152,7 @@ class ZipStore:
     """
 
     def __init__(self, path: Path | None = None, *, max_cache: int = 20_000) -> None:
+        """Open the bundled ZIP database read-only."""
         self.path = path or default_database_path()
         if not self.path.exists():
             raise GeoDataError(
@@ -202,10 +204,13 @@ class ZipStore:
         return info
 
     def close(self) -> None:
+        """Close the SQLite connection."""
         self._connection.close()
 
     def __enter__(self) -> ZipStore:
+        """Return this store for use in a with statement."""
         return self
 
     def __exit__(self, *_: object) -> None:
+        """Close the store when leaving a with statement."""
         self.close()

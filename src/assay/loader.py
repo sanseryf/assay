@@ -83,6 +83,7 @@ def read_payloads(
 
 
 def _read_file(path: Path, *, max_bytes: int) -> Iterator[Payload]:
+    """Yield payloads from one file, splitting NDJSON lines."""
     try:
         raw = path.read_bytes()
     except OSError as exc:

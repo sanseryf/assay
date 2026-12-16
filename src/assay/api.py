@@ -18,6 +18,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
+from jsonschema.exceptions import SchemaError
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
 
 from . import __version__
@@ -48,6 +49,7 @@ class AssayRequest(BaseModel):
     @field_validator("schema_")
     @classmethod
     def _schema_is_an_object(cls, value: dict[str, Any]) -> dict[str, Any]:
+        """Reject an empty schema before the pipeline sees it."""
         if not value:
             raise ValueError("schema must not be empty")
         return value
@@ -67,12 +69,14 @@ class BatchRequest(BaseModel):
     @field_validator("schema_")
     @classmethod
     def _schema_is_an_object(cls, value: dict[str, Any]) -> dict[str, Any]:
+        """Reject an empty schema before the pipeline sees it."""
         if not value:
             raise ValueError("schema must not be empty")
         return value
 
 
 def create_app() -> FastAPI:
+    """Build the FastAPI app with the web UI, batch API and HTML export."""
     templates = Jinja2Templates(directory=str(PACKAGE_DIR / "templates"))
     app = FastAPI(
         title="Assay",
@@ -83,14 +87,17 @@ def create_app() -> FastAPI:
 
     @app.get("/", response_class=HTMLResponse)
     def index(request: Request) -> HTMLResponse:
+        """Serve the single-page editor."""
         return templates.TemplateResponse(request, "index.html", {"version": __version__})
 
     @app.get("/health")
     def health() -> dict[str, str]:
+        """Report process health and version."""
         return {"status": "ok", "version": __version__}
 
     @app.post("/assay")
     def assay(request: AssayRequest) -> dict[str, Any]:
+        """Check one payload and return the grouped report."""
         rules = _rules(request.rules, request.rules_yaml)
         raw = json.dumps(request.payload, ensure_ascii=False).encode("utf-8")
         pipeline = _pipeline(request.schema_, rules, request.redact)
@@ -98,11 +105,13 @@ def create_app() -> FastAPI:
 
     @app.post("/assay/batch")
     def assay_batch(request: BatchRequest) -> dict[str, Any]:
+        """Check a batch and include per-group occurrences."""
         report = _batch(request)
         return report.to_dict(include_occurrences=True)
 
     @app.post("/assay/export/html")
     def assay_export_html(request: BatchRequest) -> Response:
+        """Check a batch and return the standalone HTML report as an attachment."""
         report = _batch(request)
         return Response(
             content=to_html(report),
@@ -114,6 +123,7 @@ def create_app() -> FastAPI:
 
 
 def _batch(request: BatchRequest) -> Report:
+    """Validate the batch request, enforce limits and run the pipeline."""
     if not request.payloads:
         raise HTTPException(status_code=400, detail="send at least one payload")
     if len(request.payloads) > MAX_BATCH_PAYLOADS:
@@ -140,6 +150,7 @@ def _batch(request: BatchRequest) -> Report:
 
 
 def _pipeline(schema: dict[str, Any], rules: RulesConfig, redact: bool) -> Pipeline:
+    """Build a pipeline and map schema and geography errors to HTTP errors."""
     try:
         return Pipeline(
             schema=schema,
@@ -147,6 +158,8 @@ def _pipeline(schema: dict[str, Any], rules: RulesConfig, redact: bool) -> Pipel
             redact=redact,
             limits=Limits(max_bytes=MAX_BATCH_BYTES),
         )
+    except SchemaError as exc:
+        raise HTTPException(status_code=400, detail=f"invalid schema: {exc.message}") from exc
     except GeoDataError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except VerificationError as exc:
@@ -154,11 +167,13 @@ def _pipeline(schema: dict[str, Any], rules: RulesConfig, redact: bool) -> Pipel
 
 
 def _run(pipeline: Pipeline, payloads: list[Payload]) -> dict[str, Any]:
+    """Run payloads through a pipeline and serialize the report."""
     report = _report(pipeline, payloads)
     return report.to_dict(include_occurrences=True)
 
 
 def _report(pipeline: Pipeline, payloads: list[Payload]) -> Report:
+    """Run the pipeline and map data or credential failures to 503."""
     try:
         return pipeline.run(payloads)
     except GeoDataError as exc:
@@ -168,6 +183,7 @@ def _report(pipeline: Pipeline, payloads: list[Payload]) -> Report:
 
 
 def _rules(document: dict[str, Any] | None, yaml_text: str | None) -> RulesConfig:
+    """Parse inline or YAML rules, rejecting conflicting sources."""
     if document is not None and yaml_text:
         raise HTTPException(status_code=400, detail="send rules or rules_yaml, not both")
     if yaml_text:

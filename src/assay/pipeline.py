@@ -62,6 +62,7 @@ class Pipeline:
         geo_store: ZipStore | None = None,
         redact: bool = False,
     ) -> None:
+        """Build the schema, setup, geo and optional verifier stack."""
         self.schema_layer = SchemaLayer(schema, schema_id=schema_id) if schema is not None else None
         self.rules = rules or RulesConfig()
         self.limits = limits or Limits()
@@ -122,6 +123,7 @@ class Pipeline:
         return self._check_one(payload, setup, geo).findings
 
     def _check_one(self, payload: Payload, setup: SetupLayer, geo: GeoLayer | None) -> PayloadCheck:
+        """Run syntax, schema, setup, string and geo checks for one payload."""
         if payload.oversized:
             return PayloadCheck(
                 [

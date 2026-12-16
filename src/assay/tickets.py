@@ -29,7 +29,11 @@ class Part:
 
 @dataclass(frozen=True, slots=True)
 class Ticket:
-    """Everything needed to render a ticket in any target format."""
+    """Everything needed to render a ticket in any target format.
+
+    ``redacted`` records whether the ticket's values are shapes or raw, so the
+    Markdown target can say which one the reader is looking at.
+    """
 
     fingerprint: str
     label: str
@@ -44,8 +48,10 @@ class Ticket:
     expected: str | None
     actual: str
     repro: Any
+    redacted: bool = True
 
     def to_dict(self) -> dict[str, Any]:
+        """The ticket model as plain JSON, for tests and automation."""
         return {
             "fingerprint": self.fingerprint,
             "label": self.label,
@@ -60,6 +66,7 @@ class Ticket:
             "expected": self.expected,
             "actual": self.actual,
             "repro": self.repro,
+            "redacted": self.redacted,
         }
 
 
@@ -96,6 +103,7 @@ def parse_path(path: str) -> list[Part]:
 
 
 def _walk(value: Any, parts: list[Part]) -> Any:
+    """Follow path parts through a parsed document; return MISSING when absent."""
     current = value
     for part in parts:
         if part.kind == "key":
@@ -151,6 +159,7 @@ def _deref(node: Any, schema: dict[str, Any]) -> Any:
 
 
 def _describe(schema_node: Any) -> str:
+    """Describe a schema node in one human sentence."""
     if not isinstance(schema_node, dict):
         return "a valid value"
     for key, prefix in (("const", "exactly "), ("enum", "one of ")):
@@ -197,6 +206,7 @@ def expected_for(schema: dict[str, Any], path: str) -> str | None:
 
 
 def _payload_document(payload: Payload) -> Any:
+    """Decode a payload to JSON, or MISSING when it cannot parse."""
     try:
         return json.loads(payload.raw.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError):
@@ -247,14 +257,17 @@ def build_ticket(
         expected=expected_for(schema, path),
         actual=actual,
         repro=repro,
+        redacted=redact,
     )
 
 
 def _plural(count: int, noun: str) -> str:
+    """Pluralize a count and noun."""
     return f"{count} {noun}" + ("" if count == 1 else "s")
 
 
 def _rows(ticket: Ticket) -> list[tuple[str, str]]:
+    """Return the label/value rows shared by every ticket format."""
     return [
         ("Path", ticket.path),
         ("Layer", ticket.layer),
@@ -272,8 +285,10 @@ def _rows(ticket: Ticket) -> list[tuple[str, str]]:
 
 
 def render_markdown(ticket: Ticket) -> str:
+    """Markdown for GitHub, Linear or a wiki."""
     body = "\n".join(f"- {term}: {value}" for term, value in _rows(ticket))
     repro = json.dumps(ticket.repro, indent=2, ensure_ascii=False)
+    note = "Values are redacted." if ticket.redacted else "Values are NOT redacted."
     return "\n".join(
         [
             f"### {ticket.message}",
@@ -285,12 +300,13 @@ def render_markdown(ticket: Ticket) -> str:
             repro,
             "```",
             "",
-            f"_Values are redacted. Label this issue `{ticket.label}`._",
+            f"_{note} Label this issue `{ticket.label}`._",
         ]
     )
 
 
 def render_jira(ticket: Ticket) -> str:
+    """Jira wiki markup for a comment or description."""
     body = "\n".join(f"*{term}:* {value}" for term, value in _rows(ticket))
     repro = json.dumps(ticket.repro, indent=2, ensure_ascii=False)
     return "\n".join(
@@ -310,6 +326,7 @@ def render_jira(ticket: Ticket) -> str:
 
 
 def _adf_text(text: str, *, strong: bool = False) -> dict[str, Any]:
+    """One ADF text node, optionally bold."""
     node: dict[str, Any] = {"type": "text", "text": text}
     if strong:
         node["marks"] = [{"type": "strong"}]
@@ -317,6 +334,7 @@ def _adf_text(text: str, *, strong: bool = False) -> dict[str, Any]:
 
 
 def render_adf(ticket: Ticket) -> dict[str, Any]:
+    """An Atlassian Document Format document for the Jira Cloud API."""
     bullets = [
         {
             "type": "listItem",
@@ -357,6 +375,7 @@ def render_adf(ticket: Ticket) -> dict[str, Any]:
 
 
 def render(ticket: Ticket, target: str) -> str:
+    """Render a ticket as markdown, jira, adf or json."""
     if target == "markdown":
         return render_markdown(ticket)
     if target == "jira":

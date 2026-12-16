@@ -82,6 +82,22 @@ await page2.goto(`${BASE}/?sample=1&group=4&theme=night&still=1`, {
 await page2.waitForSelector(".group.active");
 await page2.screenshot({ path: `${OUT}/assay-editor-night.png` });
 
+const page3 = await browser.newPage();
+await page3.goto(`${BASE}/?sample=1&still=1`, { waitUntil: "networkidle0" });
+await page3.waitForSelector(".group");
+await page3.click("#format-payload");
+const formatted = await page3.evaluate(() => ({
+  status: document.querySelector("#status").textContent,
+  reportHidden: document.querySelector("#report").hidden,
+  text: document.querySelector(".cm-content").textContent
+}));
+await page3.click("#clear-payload");
+const cleared = await page3.evaluate(() => ({
+  status: document.querySelector("#status").textContent,
+  schema: document.querySelector("#schema").value.length,
+  emptyVisible: !document.querySelector("#empty").classList.contains("hidden")
+}));
+
 console.log(
   JSON.stringify(
     {
@@ -93,6 +109,8 @@ console.log(
       ticket: ticket.slice(0, 320),
       ticketLength: ticket.length,
       copyStatus,
+      formatted: { ...formatted, text: formatted.text.slice(0, 40) },
+      cleared,
       errors
     },
     null,

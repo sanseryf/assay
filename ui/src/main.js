@@ -58,6 +58,8 @@ const elements = {
   redact: document.getElementById("redact"),
   run: document.getElementById("run"),
   sample: document.getElementById("sample"),
+  formatPayload: document.getElementById("format-payload"),
+  clearPayload: document.getElementById("clear-payload"),
   status: document.getElementById("status"),
   empty: document.getElementById("empty"),
   report: document.getElementById("report"),
@@ -231,6 +233,14 @@ function setEditorText(text) {
   editor.dispatch({
     changes: { from: 0, to: editor.state.doc.length, insert: text }
   });
+}
+
+function replaceEditorText(text) {
+  const hadReport = Boolean(state.report);
+  state.suppressEdit = true;
+  setEditorText(text);
+  state.suppressEdit = false;
+  if (hadReport) clearReport();
 }
 
 function splitPayloads(text) {
@@ -651,6 +661,7 @@ function renderGroups(report) {
   });
 
   const layers = Array.from(new Set(report.groups.map((group) => group.layer))).sort();
+  if (state.layer !== "all" && !layers.includes(state.layer)) state.layer = "all";
   elements.layerFilter.replaceChildren(node("option", null, "All layers"));
   elements.layerFilter.firstChild.value = "all";
   layers.forEach((layer) => {
@@ -1114,10 +1125,36 @@ function wireDrop(zone, apply) {
 }
 
 function applyPayloadText(text, file) {
-  setEditorText(text);
+  replaceEditorText(text);
   elements.payloadNote.textContent = file
     ? file.name + " (" + Math.ceil(file.size / 1024) + " KB)"
     : "Loaded into the editor.";
+}
+
+function formatPayload() {
+  try {
+    const segments = splitPayloads(editorText());
+    const text =
+      segments.length === 1
+        ? JSON.stringify(segments[0].value, null, 2)
+        : segments.map((segment) => JSON.stringify(segment.value)).join("\n");
+    replaceEditorText(text);
+    elements.payloadNote.textContent =
+      segments.length === 1
+        ? "Formatted. Run the check to refresh the report."
+        : "Formatted one JSON value per line for the batch.";
+    setStatus("Payload formatted.", "");
+  } catch (error) {
+    setStatus(error.message, "error");
+  }
+}
+
+function clearPayload() {
+  replaceEditorText("");
+  clearReport();
+  elements.payloadNote.textContent =
+    "JSON or NDJSON. Drag a file here, or paste one value per line for a batch.";
+  setStatus("Payload cleared. The schema and rules were kept.", "");
 }
 
 function applyTheme(theme) {
@@ -1145,7 +1182,7 @@ function wireTheme() {
 }
 
 elements.sample.addEventListener("click", () => {
-  setEditorText(JSON.stringify(SAMPLE_PAYLOAD, null, 2));
+  replaceEditorText(JSON.stringify(SAMPLE_PAYLOAD, null, 2));
   elements.schema.value = JSON.stringify(SAMPLE_SCHEMA, null, 2);
   elements.rules.value = "";
   elements.payloadNote.textContent =
@@ -1156,6 +1193,8 @@ elements.sample.addEventListener("click", () => {
 elements.run.addEventListener("click", run);
 elements.download.addEventListener("click", downloadJson);
 elements.downloadHtml.addEventListener("click", downloadHtml);
+elements.formatPayload.addEventListener("click", formatPayload);
+elements.clearPayload.addEventListener("click", clearPayload);
 elements.layerFilter.addEventListener("change", () => {
   state.layer = elements.layerFilter.value;
   applyFilters();
