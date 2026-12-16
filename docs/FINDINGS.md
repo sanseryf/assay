@@ -2,7 +2,7 @@
 
 This ledger is the durable record of review findings. New reviews add IDs and evidence;
 fixed items keep their ID and move to Fixed so they are not re-reported without a
-regression. Current release: 1.9.0.
+regression. Current release: 1.10.0.
 
 ## Fixed in 1.8.0
 
@@ -16,6 +16,14 @@ regression. Current release: 1.9.0.
 | AS-006 | Medium | Browser report state was not bound to schema/rules/redaction; stale or unredacted reports could be downloaded. | Schema, rules and redaction changes invalidate the report; failed runs clear it; summary shows verdict and redaction mode. |
 | AS-007 | Medium | Browser ticket labels could claim redaction when raw values were shown; uploaded BOMs and malformed NDJSON boundary records were mishandled. | Ticket labels follow `report.redacted`; uploads preserve BOM; two parseable lines keep a malformed boundary record in the batch. |
 | AS-008 | Medium | HTML exports lacked verdict, label, fingerprint and explicit redaction state. | HTML summary/footer/group cards now carry verdict, label, fingerprint and redaction state. |
+
+## Fixed in 1.10.0
+
+| ID | Severity | Finding | Evidence / regression test |
+| --- | --- | --- | --- |
+| AS-013 | Medium | Browser ticket copy was a second renderer and did not resolve every expected-value form like the CLI. | `POST /assay/ticket` uses the CLI ticket builder and renderer; the browser copy buttons call it. `tests/test_api.py`, browser smoke. |
+| AS-014 | Medium | Jira create/update is CLI-only while reports live in the browser. | Decided product boundary: browser copies a canonical ticket; Jira credentials and writes stay in the CLI (`assay ticket --push`) so they never enter the stateless browser API. Documented in README/changelog. |
+| AS-015 | Medium | Docs/tests are not run in a browser in CI; architecture and module-map references still drift. | CI browser job builds the UI, starts the real server and runs strict smoke assertions; local docs/module gate remains in `tests/test_docs.py`. |
 
 ## Fixed in 1.9.0
 
@@ -33,11 +41,7 @@ regression. Current release: 1.9.0.
 
 ## Open
 
-| ID | Severity | Finding | Next step |
-| --- | --- | --- | --- |
-| AS-013 | Medium | Browser ticket copy is still a second renderer; local `$ref` resolution and quoted paths now work, but full expected-value parity with the CLI is not enforced by a shared model. | Serve one canonical ticket model or complete parity tests across renderers. |
-| AS-014 | Medium | Jira create/update is CLI-only while reports live in the browser. | Decide product boundary; add a guarded browser path or a first-class CLI handoff with labels and bulk push. |
-| AS-015 | Medium | Docs/tests are not run in a browser in CI; architecture and module-map references still drift. | Add browser bundle and link/command checks; close docs issues found in the month review. |
+No open items at 1.10.0. New findings will be added here with an ID.
 
 ## Review protocol
 

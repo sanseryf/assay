@@ -247,6 +247,40 @@ def test_export_html_accepts_raw_text(client: TestClient) -> None:
     assert "syntax" in response.text
 
 
+def test_ticket_endpoint_uses_the_canonical_renderer(client: TestClient) -> None:
+    schema = {
+        "type": "object",
+        "properties": {"home.zip": {"$ref": "#/$defs/zip"}},
+        "$defs": {"zip": {"type": "string", "pattern": "^[0-9]{5}$"}},
+    }
+    texts = ['{"home.zip": 123}']
+    batch = client.post("/assay/batch", json={"texts": texts, "schema": schema}).json()
+    group = batch["groups"][0]
+    response = client.post(
+        "/assay/ticket",
+        json={
+            "texts": texts,
+            "schema": schema,
+            "fingerprint": group["fingerprint"],
+            "target": "markdown",
+        },
+    )
+    assert response.status_code == 200
+    assert "Path: ['home.zip']" in response.text
+    assert "Expected: string, matching ^[0-9]{5}$" in response.text
+    assert "Actual: 123" in response.text
+    missing = client.post(
+        "/assay/ticket",
+        json={
+            "texts": texts,
+            "schema": schema,
+            "fingerprint": "not-a-group",
+            "target": "markdown",
+        },
+    )
+    assert missing.status_code == 404
+
+
 def test_unresolved_schema_reference_is_a_400(client: TestClient) -> None:
     schema = {
         "type": "object",

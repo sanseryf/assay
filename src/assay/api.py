@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 from collections.abc import Awaitable, Callable
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse
@@ -39,6 +39,7 @@ from .loader import Payload
 from .models import Report
 from .pipeline import Limits, Pipeline
 from .rules import ConfigError, RulesConfig, parse_config
+from .tickets import build_ticket, render
 
 PACKAGE_DIR = Path(__file__).parent
 MAX_BATCH_PAYLOADS = 2_000
@@ -179,6 +180,13 @@ class BatchRequest(BaseModel):
         return self
 
 
+class TicketRequest(BatchRequest):
+    """A batch plus the group and format requested for a canonical ticket."""
+
+    fingerprint: str = Field(min_length=1)
+    target: Literal["markdown", "jira", "adf", "json"] = "markdown"
+
+
 def create_app(*, max_request_bytes: int = MAX_REQUEST_BYTES) -> FastAPI:
     """Build the FastAPI app with the web UI, batch API and HTML export."""
     templates = Jinja2Templates(directory=str(PACKAGE_DIR / "templates"))
@@ -220,6 +228,22 @@ def create_app(*, max_request_bytes: int = MAX_REQUEST_BYTES) -> FastAPI:
         report = _batch(request)
         return report.to_dict(include_occurrences=True)
 
+    @app.post("/assay/ticket")
+    def assay_ticket(request: TicketRequest) -> Response:
+        """Build one ticket from the same renderer the CLI uses."""
+        report, payloads = _batch_with_payloads(request)
+        group = next(
+            (item for item in report.groups if item.fingerprint == request.fingerprint),
+            None,
+        )
+        if group is None:
+            raise HTTPException(status_code=404, detail="group not found in this batch")
+        ticket = build_ticket(group, payloads, request.schema_, redact=request.redact)
+        return Response(
+            content=render(ticket, request.target),
+            media_type="text/plain; charset=utf-8",
+        )
+
     @app.post("/assay/export/html")
     def assay_export_html(request: BatchRequest) -> Response:
         """Check a batch and return the standalone HTML report as an attachment."""
@@ -235,6 +259,12 @@ def create_app(*, max_request_bytes: int = MAX_REQUEST_BYTES) -> FastAPI:
 
 def _batch(request: BatchRequest) -> Report:
     """Validate the batch request, enforce limits and run the pipeline."""
+    report, _ = _batch_with_payloads(request)
+    return report
+
+
+def _batch_with_payloads(request: BatchRequest) -> tuple[Report, list[Payload]]:
+    """Run a batch and keep the parsed payloads for ticket rendering."""
     items: list[Any] | None = request.texts if request.texts is not None else request.payloads
     if not items:
         raise HTTPException(status_code=400, detail="send at least one payload")
@@ -265,7 +295,7 @@ def _batch(request: BatchRequest) -> Report:
             detail=f"batch is larger than {MAX_BATCH_BYTES // (1024 * 1024)} MB",
         )
     pipeline = _pipeline(request.schema_, rules, request.redact)
-    return _report(pipeline, payloads)
+    return _report(pipeline, payloads), payloads
 
 
 def _pipeline(schema: dict[str, Any], rules: RulesConfig, redact: bool) -> Pipeline:

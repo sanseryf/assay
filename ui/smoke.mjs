@@ -123,6 +123,27 @@ const slowClear = await page4.evaluate(() => ({
   emptyVisible: !document.querySelector("#empty").classList.contains("hidden")
 }));
 
+const failures = [];
+const check = (name, condition) => {
+  if (!condition) failures.push(name);
+};
+check("sample group count", initial.groups === 5);
+check("editor accessible name", initial.editorLabel === "Payloads");
+check("summary description list", initial.summaryTag === "DL");
+check("group selection", afterGroupClick.activeCards === 1 && afterGroupClick.activeMarks >= 1);
+check("squiggle selection", String(afterSquiggle.active || "").includes("zero-width"));
+check("severity filter", filtered.visibleCards === 2);
+check("ticket path", ticket.includes("Path: members[0].coverage_tier"));
+check("ticket expected", ticket.includes("Expected:"));
+check("copy status", copyStatus.includes("Ticket copied"));
+check("format clears report", formatted.reportHidden === true);
+check("clear keeps schema", cleared.schema > 0 && cleared.emptyVisible === true);
+check(
+  "delayed check cannot repopulate a cleared editor",
+  slowClear.reportHidden === true && slowClear.status.includes("Payload cleared")
+);
+check("no page errors", errors.length === 0);
+
 console.log(
   JSON.stringify(
     {
@@ -137,6 +158,7 @@ console.log(
       formatted: { ...formatted, text: formatted.text.slice(0, 40) },
       cleared,
       slowClear,
+      failures,
       errors
     },
     null,
@@ -144,3 +166,4 @@ console.log(
   )
 );
 await browser.close();
+if (failures.length) process.exitCode = 1;

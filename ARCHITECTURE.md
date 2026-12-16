@@ -2,7 +2,7 @@
 
 > A JSON payload error identifier. Assay takes one payload or ten thousand, runs them through layered checks (syntax, schema, setup rules, string quality, and geographic validation), then **groups every error by root cause** so you fix one mapping instead of reading 4,000 identical failures.
 
-> **Implementation status (v1.9).** This document is the target design and the record
+> **Implementation status (v1.10).** This document is the target design and the record
 > of how it was built. **Milestones M1–M7 are built, tested and shipped:** syntax,
 > schema, setup rules, string quality, offline geography, opt-in USPS verification,
 > grouping, redaction, HTML/SARIF, the HTTP API and web UI, tickets and Jira, and

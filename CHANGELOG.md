@@ -4,6 +4,23 @@ All notable changes to Assay are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.10.0] - 2026-12-16
+
+### Added
+
+- `POST /assay/ticket` builds a ticket for one group using the same `build_ticket`
+  and `render` functions as the CLI. The browser copy buttons now use this endpoint,
+  so Markdown, Jira, ADF and JSON tickets no longer depend on a second browser renderer.
+- The endpoint accepts the existing batch request plus `fingerprint` and `target`, and
+  returns 404 when the fingerprint is not in the batch.
+- CI now runs a browser smoke job: it installs the UI bundle, starts the real server
+  and runs the strict smoke, including the delayed-response Clear regression.
+
+**Decision:** Jira create/update stays CLI-only. The browser copies a canonical ticket;
+Jira credentials and writes do not enter the stateless, unauthenticated browser API.
+This keeps the product boundary explicit: copy in the browser, push with `assay ticket
+--push`.
+
 ## [1.9.0] - 2026-12-16
 
 ### Fixed

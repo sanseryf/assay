@@ -6,7 +6,7 @@
 > every error at once, pins each finding to a path, and groups the findings by root cause.
 > You fix one mapping instead of reading 4,000 identical failures.
 
-**Status: v1.9.0. Milestones M1–M7 are built and tested.** Syntax, schema, setup rules,
+**Status: v1.10.0. Milestones M1–M7 are built and tested.** Syntax, schema, setup rules,
 string quality, offline geography, USPS verification (opt-in), redaction, HTML/SARIF
 reports, a web UI with a CodeMirror editor, ticket generation and Jira Cloud
 create/update, an HTTP API, and a Docker image. The Switchyard validation stage (M8)
@@ -255,8 +255,11 @@ or `texts` (raw source strings, which is what the editor sends), a `schema`, opt
 `rules` or `rules_yaml`, and `redact`. Raw text is what lets the syntax layer report
 trailing commas, duplicate keys, BOMs and other syntax errors from the browser. The response
 is the same report as `--format json` plus a bounded list of occurrences for the editor.
-`POST /assay/export/html` returns the HTML report as a download. `POST /assay` still
-accepts a single payload:
+`POST /assay/export/html` returns the HTML report as a download. `POST /assay/ticket`
+builds a Markdown, Jira, ADF or JSON ticket for one group with the same ticket builder
+as `assay ticket`; the browser copy buttons use it, so they no longer maintain a
+separate renderer. It takes the batch request plus `fingerprint` and `target`. `POST
+/assay` still accepts a single payload:
 
 ```bash
 curl -s localhost:8000/assay -H 'content-type: application/json' -d '{
@@ -561,7 +564,9 @@ UPDATE_GOLDEN=1 uv run pytest tests/test_golden.py
 ```
 
 CI (`.github/workflows/ci.yml`) runs ruff, `ruff format --check`, `mypy --strict` and
-`pytest` with an 85% coverage gate on Python 3.11 and 3.12.
+`pytest` with an 85% coverage gate on Python 3.11 and 3.12, plus a browser job that
+builds the UI, starts the real server and runs `npm run smoke --prefix ui`. Locally,
+`uv run python scripts/verify.py` runs the same format/lint/type/test gate.
 
 ## Project layout
 

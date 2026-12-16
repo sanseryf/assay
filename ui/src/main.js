@@ -1212,15 +1212,35 @@ function ticketText(group, format) {
 }
 
 async function copyTicket(group, format) {
-  const text = ticketText(group, format);
-  if (!text) {
+  if (!state.request) {
     setStatus("Run the check first.", "error");
     return;
   }
-  await copyText(
-    text,
-    "Ticket copied. Label " + ticketLabel(group) + "."
-  );
+  setStatus("Building ticket...", "busy");
+  try {
+    const response = await fetch("/assay/ticket", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...state.request,
+        fingerprint: group.fingerprint,
+        target: format
+      })
+    });
+    if (!response.ok) {
+      let detail = "The server returned HTTP " + response.status + ".";
+      try {
+        const problem = await response.json();
+        if (problem.detail) {
+          detail = typeof problem.detail === "string" ? problem.detail : JSON.stringify(problem.detail);
+        }
+      } catch (ignored) {}
+      throw new Error(detail);
+    }
+    await copyText(await response.text(), "Ticket copied. Label " + ticketLabel(group) + ".");
+  } catch (error) {
+    setStatus("Could not build the ticket: " + error.message, "error");
+  }
 }
 
 function wireFile(buttonId, inputId, apply, preserveBom = false) {
