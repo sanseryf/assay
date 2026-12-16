@@ -6,7 +6,7 @@
 > of how it was built. **Milestones M1–M7 are built, tested and shipped:** syntax,
 > schema, setup rules, string quality, offline geography, opt-in USPS verification,
 > grouping, redaction, HTML/SARIF, the HTTP API and web UI, tickets and Jira, and
-> Docker. **M8 is built in the separate Switchyard project** (v0.6.1): signed ingest,
+> Docker. **M8 is built in the separate Switchyard project** (v0.6.2): signed ingest,
 > routing, retries and a DLQ that stores the grouped report. The README is the user
 > guide; [docs/MODULES.md](docs/MODULES.md) maps modules to the sections that explain
 > them.
@@ -502,7 +502,7 @@ The golden snapshot is part of `pytest`, and the Docker build joins CI with M7.
 | M5 | Geographic (offline) | Bundled ZIP DB; ZIP format, ZIP↔state/city/county, PO Box and military checks; batch geo smells | **built and tested** |
 | M6 | Geographic (online) | `--verify` with USPS Addresses API, OAuth, caching, rate limiting | **built; live calls need credentials** |
 | M7 | Interfaces | JSON/HTML/SARIF output, `--redact`, FastAPI endpoint, paste-in web UI | **built** |
-| M8 | Switchyard stage | DLQ entries carry grouped reports | **built in the separate Switchyard project (v0.6.1)** |
+| M8 | Switchyard stage | DLQ entries carry grouped reports | **built in the separate Switchyard project (v0.6.2)** |
 
 ---
 

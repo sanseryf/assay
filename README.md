@@ -603,7 +603,7 @@ section that explains it, and to its tests. Every module, class and function in
 - **USPS verification is tested against mocked responses**, not against the live API in
   this repository's CI. Live behaviour depends on your credentials and USPS availability.
 - **The Switchyard validation stage (M8) lives in a separate project** (Switchyard
-  v0.6.1); this repository ships the HTTP API it calls.
+  v0.6.2); this repository ships the HTTP API it calls.
 - PO-box-only and "unique" ZIP types are not known without USPS-licensed data, so a
   residential check catches a written PO Box but not a ZIP that only serves them.
 - Redaction shapes values and scrubs them from hints, but it is not a guarantee about
