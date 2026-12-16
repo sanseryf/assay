@@ -28,6 +28,7 @@ from typing import NoReturn
 
 import typer
 from jsonschema.exceptions import SchemaError
+from referencing.exceptions import Unresolvable
 from rich.console import Console
 from typer.exceptions import TyperException
 
@@ -182,6 +183,7 @@ def check(
         pipeline = Pipeline(
             schema=schema_document,
             schema_id=str(schema),
+            schema_dir=schema.parent,
             rules=rules_config,
             limits=Limits(max_bytes=max_bytes, max_depth=max_depth),
             redact=redact,
@@ -196,6 +198,8 @@ def check(
     try:
         payloads = read_payloads(paths, max_bytes=max_bytes)
         report = pipeline.run(payloads)
+    except Unresolvable as exc:
+        _fail(f"unresolved schema reference: {exc}")
     except InputError as exc:
         _fail(str(exc))
     except OSError as exc:
@@ -375,6 +379,7 @@ def ticket(
         pipeline = Pipeline(
             schema=schema_document,
             schema_id=str(schema),
+            schema_dir=schema.parent,
             rules=rules_config,
             limits=Limits(max_bytes=max_bytes, max_depth=max_depth),
             redact=True,
@@ -389,6 +394,8 @@ def ticket(
     try:
         payloads = list(read_payloads(paths, max_bytes=max_bytes))
         report = pipeline.run(payloads)
+    except Unresolvable as exc:
+        _fail(f"unresolved schema reference: {exc}")
     except InputError as exc:
         _fail(str(exc))
     except OSError as exc:

@@ -249,11 +249,21 @@ function splitPayloads(text) {
   try {
     const value = JSON.parse(trimmed);
     const start = Math.max(0, text.indexOf(trimmed));
-    return [{ id: "payload-1", from: start, to: start + trimmed.length, text: trimmed, value }];
+    return [
+      {
+        id: "payload-1",
+        from: start,
+        to: start + trimmed.length,
+        text: trimmed,
+        value,
+        parsed: true
+      }
+    ];
   } catch (wholeError) {
     const segments = [];
     let offset = 0;
     let index = 0;
+    let validLines = 0;
     for (const raw of text.split("\n")) {
       const line = raw.replace(/\r$/, "");
       const start = offset;
@@ -262,17 +272,35 @@ function splitPayloads(text) {
       if (!line.trim()) continue;
       index += 1;
       let value;
+      let parsed = true;
       try {
         value = JSON.parse(line);
+        validLines += 1;
       } catch (error) {
-        throw new Error("Line " + index + " is not valid JSON: " + error.message);
+        parsed = false;
       }
-      segments.push({ id: "payload-" + index, from: start, to: end, text: line, value });
+      segments.push({
+        id: "payload-" + index,
+        from: start,
+        to: end,
+        text: line,
+        value,
+        parsed
+      });
     }
-    if (segments.length <= 1) {
-      throw new Error("Payload is not valid JSON: " + wholeError.message);
-    }
-    return segments;
+    // A batch with several lines, at least one of which parses, is NDJSON.
+    // Anything else is one broken document and must go to the syntax layer as-is.
+    if (index > 1 && validLines > 0) return segments;
+    return [
+      {
+        id: "payload-1",
+        from: 0,
+        to: text.length,
+        text,
+        value: undefined,
+        parsed: false
+      }
+    ];
   }
 }
 
@@ -786,7 +814,7 @@ async function run() {
   }
 
   const body = {
-    payloads: segments.map((segment) => segment.value),
+    texts: segments.map((segment) => segment.text),
     schema,
     redact: elements.redact.checked
   };
@@ -932,7 +960,7 @@ function firstRecordFor(group) {
 
 function minimalRepro(group) {
   const { segment, occurrence } = firstRecordFor(group);
-  if (!segment || !segment.value) return "{}";
+  if (!segment || segment.value === undefined) return "{}";
   const path = occurrence?.path || group.path;
   const parts = parsePath(path);
   if (!parts.length) return JSON.stringify(shape(segment.value));
@@ -1134,6 +1162,9 @@ function applyPayloadText(text, file) {
 function formatPayload() {
   try {
     const segments = splitPayloads(editorText());
+    if (segments.some((segment) => !segment.parsed)) {
+      throw new Error("Payload is not valid JSON. Fix the syntax before formatting.");
+    }
     const text =
       segments.length === 1
         ? JSON.stringify(segments[0].value, null, 2)

@@ -236,3 +236,27 @@ def test_invalid_rules_file_exits_three(tmp_path: Path, capsys: pytest.CaptureFi
 
     assert check_with_rules(schema_path, payload_path, rules_path) == 3
     assert "invalid rules" in capsys.readouterr().err
+
+
+def test_local_schema_refs_resolve_from_the_schema_directory(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "defs.json").write_text(
+        json.dumps({"$defs": {"zip": {"type": "string", "pattern": "^[0-9]{5}$"}}}),
+        encoding="utf-8",
+    )
+    schema_path = tmp_path / "schema.json"
+    schema_path.write_text(
+        json.dumps(
+            {
+                "type": "object",
+                "properties": {"zip": {"$ref": "defs.json#/$defs/zip"}},
+            }
+        ),
+        encoding="utf-8",
+    )
+    payload_path = tmp_path / "payload.json"
+    payload_path.write_text('{"zip": 7030}', encoding="utf-8")
+
+    assert run(["check", str(payload_path), "--schema", str(schema_path)]) == 2
+    assert "integer, expected string" in capsys.readouterr().out

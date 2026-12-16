@@ -219,3 +219,40 @@ def test_invalid_schema_is_a_400_not_a_500(client: TestClient) -> None:
         response = client.post(endpoint, json=body)
         assert response.status_code == 400
         assert "invalid schema" in response.json()["detail"]
+
+
+def test_batch_accepts_raw_text_for_the_syntax_layer(client: TestClient) -> None:
+    broken = '{"members": [{"zip": 7030},]}'
+    response = client.post("/assay/batch", json={"texts": [broken], "schema": SCHEMA})
+    assert response.status_code == 200
+    report = response.json()
+    assert report["groups"][0]["layer"] == "syntax"
+    assert report["groups"][0]["occurrences"][0]["line"] == 1
+
+
+def test_batch_rejects_both_payload_sources(client: TestClient) -> None:
+    response = client.post(
+        "/assay/batch",
+        json={"payloads": [BAD], "texts": ['{"members": []}'], "schema": SCHEMA},
+    )
+    assert response.status_code == 422
+
+
+def test_export_html_accepts_raw_text(client: TestClient) -> None:
+    response = client.post(
+        "/assay/export/html",
+        json={"texts": ['{"members": [{"zip": 7030},]}'], "schema": SCHEMA},
+    )
+    assert response.status_code == 200
+    assert "syntax" in response.text
+
+
+def test_unresolved_schema_reference_is_a_400(client: TestClient) -> None:
+    schema = {
+        "type": "object",
+        "required": ["zip"],
+        "properties": {"zip": {"$ref": "defs.json#/$defs/zip"}},
+    }
+    response = client.post("/assay/batch", json={"payloads": [{"zip": 7030}], "schema": schema})
+    assert response.status_code == 400
+    assert "unresolved schema reference" in response.json()["detail"]

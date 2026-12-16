@@ -14,6 +14,7 @@ from __future__ import annotations
 import time
 from collections.abc import Iterable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from .geo.checks import GeoLayer
@@ -57,13 +58,18 @@ class Pipeline:
         *,
         schema: dict[str, Any] | None = None,
         schema_id: str = "schema",
+        schema_dir: Path | None = None,
         rules: RulesConfig | None = None,
         limits: Limits | None = None,
         geo_store: ZipStore | None = None,
         redact: bool = False,
     ) -> None:
         """Build the schema, setup, geo and optional verifier stack."""
-        self.schema_layer = SchemaLayer(schema, schema_id=schema_id) if schema is not None else None
+        self.schema_layer = (
+            SchemaLayer(schema, schema_id=schema_id, base_dir=schema_dir)
+            if schema is not None
+            else None
+        )
         self.rules = rules or RulesConfig()
         self.limits = limits or Limits()
         self.redact = redact
@@ -200,8 +206,15 @@ def check_payloads(
     *,
     schema: dict[str, Any] | None = None,
     schema_id: str = "schema",
+    schema_dir: Path | None = None,
     rules: RulesConfig | None = None,
     limits: Limits | None = None,
 ) -> Report:
     """Convenience wrapper for programmatic use and tests."""
-    return Pipeline(schema=schema, schema_id=schema_id, rules=rules, limits=limits).run(payloads)
+    return Pipeline(
+        schema=schema,
+        schema_id=schema_id,
+        schema_dir=schema_dir,
+        rules=rules,
+        limits=limits,
+    ).run(payloads)

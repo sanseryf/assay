@@ -11,12 +11,18 @@ Schema validation: ``"03/14/1990"`` passes a ``date`` field by default.
 
 from __future__ import annotations
 
+import json
 import re
+from pathlib import Path
 from typing import Any
+from urllib.parse import unquote, urlparse
 
 from jsonschema import Draft202012Validator, FormatChecker
 from jsonschema.exceptions import ValidationError
 from jsonschema.exceptions import best_match as closest_sub_error
+from referencing import Registry, Resource
+from referencing.exceptions import NoSuchResource
+from referencing.jsonschema import DRAFT202012
 
 from .hints import (
     FORMAT_EXAMPLES,
@@ -33,6 +39,30 @@ _QUOTED = re.compile(r"'([^']+)'")
 _REQUIRED = re.compile(r"'([^']+)' is a required property")
 
 
+def _file_retriever(base_dir: Path) -> Any:
+    """Build a cache-less retriever for relative file refs under ``base_dir``."""
+    root = base_dir.resolve()
+
+    def retrieve(uri: str) -> Resource:
+        """Read one local schema file referenced by a relative or file URI."""
+        parsed = urlparse(uri)
+        if parsed.scheme not in {"", "file"}:
+            raise NoSuchResource(uri)
+        if parsed.scheme == "file":
+            if parsed.netloc not in {"", "localhost"}:
+                raise NoSuchResource(uri)
+            path = Path(unquote(parsed.path))
+        else:
+            path = root / unquote(parsed.path)
+        try:
+            document = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            raise NoSuchResource(uri) from exc
+        return Resource.from_contents(document, default_specification=DRAFT202012)
+
+    return retrieve
+
+
 def _preview_value(value: Any) -> str | None:
     """Preview for an unexpected field's value; containers are noise, not samples."""
     if isinstance(value, dict | list):
@@ -43,14 +73,34 @@ def _preview_value(value: Any) -> str | None:
 class SchemaLayer:
     """Check documents against one compiled JSON Schema."""
 
-    def __init__(self, schema: dict[str, Any], *, schema_id: str = "schema") -> None:
-        """Compile the schema and formats once for reuse."""
+    def __init__(
+        self,
+        schema: dict[str, Any],
+        *,
+        schema_id: str = "schema",
+        base_dir: Path | None = None,
+    ) -> None:
+        """Compile the schema and formats once for reuse.
+
+        ``base_dir`` enables local ``$ref`` files (the CLI passes the schema file's
+        directory). It is deliberately off for the HTTP API: a request schema must not
+        be able to make the server read arbitrary local files.
+        """
         Draft202012Validator.check_schema(schema)
         self.schema = schema
         self.schema_id = schema_id
         # Compiled once and reused for every payload in a batch: compiling a
         # validator walks and resolves the whole schema.
-        self.validator = Draft202012Validator(schema, format_checker=FormatChecker())
+        registry = (
+            Registry(retrieve=_file_retriever(base_dir))  # type: ignore[call-arg]
+            if base_dir
+            else None
+        )
+        self.validator = Draft202012Validator(
+            schema,
+            format_checker=FormatChecker(),
+            **({"registry": registry} if registry is not None else {}),
+        )
 
     def check(self, document: Any, payload_id: str = "") -> list[Finding]:
         """Every violation in the document, ordered by path for stable reports."""

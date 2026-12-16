@@ -52,13 +52,14 @@ wheels = [
 
 [[package]]
 name = "assay"
-version = "1.5.0"
+version = "1.6.0"
 source = { editable = "." }
 dependencies = [
     { name = "ftfy" },
     { name = "jsonschema", extra = ["format"] },
     { name = "pydantic" },
     { name = "pyyaml" },
+    { name = "referencing" },
     { name = "rich" },
     { name = "typer" },
     { name = "usaddress" },
@@ -112,6 +113,7 @@ requires-dist = [
     { name = "pytest", marker = "extra == 'dev'", specifier = ">=8.2" },
     { name = "pytest-cov", marker = "extra == 'dev'", specifier = ">=5.0" },
     { name = "pyyaml", specifier = ">=6.0.4" },
+    { name = "referencing", specifier = ">=0.35" },
     { name = "rich", specifier = ">=13.7" },
     { name = "ruff", marker = "extra == 'dev'", specifier = ">=0.5" },
     { name = "typer", specifier = ">=0.29" },

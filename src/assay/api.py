@@ -19,7 +19,15 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from jsonschema.exceptions import SchemaError
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
+from referencing.exceptions import Unresolvable
 
 from . import __version__
 from .formats import to_html
@@ -56,11 +64,17 @@ class AssayRequest(BaseModel):
 
 
 class BatchRequest(BaseModel):
-    """A batch of payloads from the GUI."""
+    """A batch of payloads from the GUI or from an API client.
+
+    ``payloads`` carries already-parsed JSON values. ``texts`` carries the exact
+    source text, which is what the editor sends: it preserves duplicate keys, BOMs,
+    trailing commas and broken encoding so the syntax layer can report them.
+    """
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
-    payloads: list[Any]
+    payloads: list[Any] | None = None
+    texts: list[str] | None = None
     schema_: dict[str, Any] = Field(alias="schema")
     rules: dict[str, Any] | None = None
     rules_yaml: str | None = None
@@ -73,6 +87,15 @@ class BatchRequest(BaseModel):
         if not value:
             raise ValueError("schema must not be empty")
         return value
+
+    @model_validator(mode="after")
+    def _one_payload_source(self) -> BatchRequest:
+        """Require exactly one of parsed payloads or raw texts."""
+        if self.payloads is not None and self.texts is not None:
+            raise ValueError("send payloads or texts, not both")
+        if self.payloads is None and self.texts is None:
+            raise ValueError("send at least one payload: payloads or texts")
+        return self
 
 
 def create_app() -> FastAPI:
@@ -124,21 +147,28 @@ def create_app() -> FastAPI:
 
 def _batch(request: BatchRequest) -> Report:
     """Validate the batch request, enforce limits and run the pipeline."""
-    if not request.payloads:
+    items: list[Any] | None = request.texts if request.texts is not None else request.payloads
+    if not items:
         raise HTTPException(status_code=400, detail="send at least one payload")
-    if len(request.payloads) > MAX_BATCH_PAYLOADS:
+    if len(items) > MAX_BATCH_PAYLOADS:
         raise HTTPException(
             status_code=413,
             detail=f"at most {MAX_BATCH_PAYLOADS:,} payloads per request",
         )
     rules = _rules(request.rules, request.rules_yaml)
-    payloads = [
-        Payload(
-            payload_id=f"payload-{index}",
-            raw=json.dumps(item, ensure_ascii=False).encode("utf-8"),
-        )
-        for index, item in enumerate(request.payloads, 1)
-    ]
+    if request.texts is not None:
+        payloads = [
+            Payload(payload_id=f"payload-{index}", raw=text.encode("utf-8"))
+            for index, text in enumerate(request.texts, 1)
+        ]
+    else:
+        payloads = [
+            Payload(
+                payload_id=f"payload-{index}",
+                raw=json.dumps(item, ensure_ascii=False).encode("utf-8"),
+            )
+            for index, item in enumerate(request.payloads or [], 1)
+        ]
     total = sum(len(payload.raw) for payload in payloads)
     if total > MAX_BATCH_BYTES:
         raise HTTPException(
@@ -176,6 +206,11 @@ def _report(pipeline: Pipeline, payloads: list[Payload]) -> Report:
     """Run the pipeline and map data or credential failures to 503."""
     try:
         return pipeline.run(payloads)
+    except Unresolvable as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=f"unresolved schema reference: {exc}. Inline external $ref schemas or use the CLI with local files.",
+        ) from exc
     except GeoDataError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except VerificationError as exc:
