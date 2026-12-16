@@ -379,7 +379,8 @@ a:hover {
 }
 
 .field label,
-.field summary {
+.field summary,
+.field-label {
   font: 500 0.8rem var(--sans);
   letter-spacing: 0.02em;
   color: var(--ink);
@@ -387,6 +388,8 @@ a:hover {
 
 .field-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 0.8rem;
   align-items: center;
 }
@@ -787,7 +790,7 @@ button.secondary:hover {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
   gap: 0.65rem;
-  margin-bottom: 1.1rem;
+  margin: 0 0 1.1rem;
 }
 
 .stat {

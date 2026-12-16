@@ -24,6 +24,9 @@ regression. Current release: 1.8.0.
 | AS-009 | High | Geo fingerprints and labels included input ZIP/state values and survived redaction. | Zip-code/state signatures removed; redacted geo finding fingerprint, label, hint and message contain no ZIP. `tests/test_redact.py`. |
 | AS-010 | High | `multipleOf` used binary floats and rejected exact decimal multiples. | Exact `Decimal` validation; `0.3` passes `0.1`, `0.35` fails. `tests/test_schema.py`. |
 | AS-011 | Medium | Offline geo heuristics false-positive on street words and rural routes; city hints contradicted themselves. | Unit-token boundary, rural-route support, city prefix normalization and duplicate suggestion suppression. `tests/test_geo_checks.py`. |
+| AS-018 | Medium | A delayed check response could overwrite Clear or a newer edit; Ctrl+Enter bypassed the disabled button. | Run IDs and `AbortController`; edits, schema/rules/redaction changes and Clear cancel the request; Ctrl+Enter uses the running guard. `ui/smoke.mjs` slow-response case. |
+| AS-019 | Medium | "Show N records" silently showed at most the 50 occurrences the API returns. | Button now reads `Show first N of M records` when the occurrence list is capped. |
+| AS-020 | Low | Primary editor had no accessible label, summary used invalid `dt`/`dd` grouping, and the 320 px action row overhung its panel. | Editor content carries `aria-label="Payloads"`, summary is a `<dl>`, action row wraps. `ui/smoke.mjs` checks label and summary tag. |
 
 ## Open
 

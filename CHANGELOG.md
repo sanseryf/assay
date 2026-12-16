@@ -17,6 +17,15 @@ All notable changes to Assay are recorded here. The format follows
   `Stellar`) as unit tokens, accept rural-route `RR`/`HC` addresses, normalize `St.`/
   `Ft.`/`Mt.` city prefixes, and stop repeating the preferred city in the hint.
 
+### UI
+
+- Delayed check responses are aborted when the payload, schema, rules or redaction
+  change, or when Clear is pressed; Ctrl+Enter respects the running guard.
+- Group expand buttons now say `Show first 50 of 3,473 records` when the API capped
+  occurrences, instead of claiming to show every record.
+- The editor content is labelled `Payloads`, the summary uses a real `<dl>`, and the
+  narrow-width action row wraps instead of overhanging its panel.
+
 ### Project layer
 
 - Added `scripts/verify.py` and documented one-command verification in `AGENTS.md`.

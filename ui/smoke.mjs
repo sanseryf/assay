@@ -33,7 +33,9 @@ const initial = await page.evaluate(() => ({
   diagnostics: document.querySelectorAll(".cm-lintRange-error, .cm-lintRange-warning").length,
   editorLines: document.querySelectorAll(".cm-line").length,
   layerOptions: document.querySelectorAll("#layer-filter option").length,
-  groupsLabel: document.querySelector("#visible-count").textContent
+  groupsLabel: document.querySelector("#visible-count").textContent,
+  editorLabel: document.querySelector(".cm-content").getAttribute("aria-label"),
+  summaryTag: document.querySelector("#summary").tagName
 }));
 
 await page.click(".group .path-button");
@@ -98,6 +100,29 @@ const cleared = await page3.evaluate(() => ({
   emptyVisible: !document.querySelector("#empty").classList.contains("hidden")
 }));
 
+const page4 = await browser.newPage();
+await page4.setViewport({ width: 1500, height: 1250, deviceScaleFactor: 1 });
+await page4.goto(`${BASE}/?still=1`, { waitUntil: "networkidle0" });
+await page4.evaluate(() => {
+  const original = window.fetch.bind(window);
+  window.fetch = (input, init) => {
+    if (String(input).endsWith("/assay/batch")) {
+      return new Promise((resolve) => setTimeout(() => resolve(original(input, init)), 700));
+    }
+    return original(input, init);
+  };
+});
+await page4.click("#sample");
+await page4.click("#run");
+await new Promise((resolve) => setTimeout(resolve, 120));
+await page4.click("#clear-payload");
+await new Promise((resolve) => setTimeout(resolve, 1000));
+const slowClear = await page4.evaluate(() => ({
+  reportHidden: document.querySelector("#report").hidden,
+  status: document.querySelector("#status").textContent,
+  emptyVisible: !document.querySelector("#empty").classList.contains("hidden")
+}));
+
 console.log(
   JSON.stringify(
     {
@@ -111,6 +136,7 @@ console.log(
       copyStatus,
       formatted: { ...formatted, text: formatted.text.slice(0, 40) },
       cleared,
+      slowClear,
       errors
     },
     null,

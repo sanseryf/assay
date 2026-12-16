@@ -86,7 +86,10 @@ const state = {
   ranges: new Map(),
   layer: "all",
   severity: "all",
-  suppressEdit: false
+  suppressEdit: false,
+  running: false,
+  runId: 0,
+  runAbort: null
 };
 
 let currentDiagnostics = [];
@@ -177,10 +180,13 @@ const editor = new EditorView({
       linter(() => currentDiagnostics, { delay: 120 }),
       marksField,
       assayTheme,
+      EditorView.contentAttributes.of({ "aria-label": "Payloads" }),
       placeholder("Paste one JSON value, or one JSON value per line for a batch."),
       EditorView.updateListener.of((update) => {
         if (!update.docChanged || state.suppressEdit) return;
-        if (state.report) {
+        const wasRunning = state.running;
+        cancelRun();
+        if (state.report || wasRunning) {
           window.setTimeout(() => {
             clearReport();
             setStatus("Payload changed. Run the check to refresh the report.", "");
@@ -483,6 +489,15 @@ function refreshMarks() {
   forceLinting(editor);
 }
 
+function tableRecordsLabel(group) {
+  const total = countFor(group);
+  const shown = (group.occurrences || []).length;
+  if (shown < total) {
+    return "Show first " + shown + " of " + total + " records";
+  }
+  return "Show " + plural(total, "record");
+}
+
 function countFor(group) {
   return group.occurrences_total || group.count;
 }
@@ -611,16 +626,14 @@ function groupCard(group, index, largestImpact) {
   }
 
   const actions = node("div", "group-actions");
-  const expand = node("button", "link expand", "Show " + plural(countFor(group), "record"));
+  const expand = node("button", "link expand", tableRecordsLabel(group));
   expand.type = "button";
   expand.setAttribute("aria-expanded", "false");
   const occurrences = renderOccurrences(group);
   expand.addEventListener("click", () => {
     occurrences.hidden = !occurrences.hidden;
     expand.setAttribute("aria-expanded", String(!occurrences.hidden));
-    expand.textContent = occurrences.hidden
-      ? "Show " + plural(countFor(group), "record")
-      : "Hide records";
+    expand.textContent = occurrences.hidden ? tableRecordsLabel(group) : "Hide records";
     card.classList.toggle("expanded", !occurrences.hidden);
   });
   actions.appendChild(expand);
@@ -766,7 +779,19 @@ function renderReport(report, segments, request) {
   );
 }
 
+function cancelRun() {
+  state.runId += 1;
+  state.running = false;
+  if (state.runAbort) {
+    state.runAbort.abort();
+    state.runAbort = null;
+  }
+  elements.run.disabled = false;
+  elements.run.removeAttribute("aria-busy");
+}
+
 function invalidateReport() {
+  cancelRun();
   if (!state.report) return;
   clearReport();
   setStatus("Inputs changed. Run the check again.", "");
@@ -812,6 +837,7 @@ function selectGroup(fingerprint, pushedRange) {
 }
 
 async function run() {
+  if (state.running) return;
   let segments;
   let schema;
   try {
@@ -835,6 +861,10 @@ async function run() {
   const rulesText = elements.rules.value.trim();
   if (rulesText) body.rules_yaml = rulesText;
 
+  const runId = ++state.runId;
+  const controller = new AbortController();
+  state.runAbort = controller;
+  state.running = true;
   elements.run.disabled = true;
   elements.run.setAttribute("aria-busy", "true");
   setStatus(
@@ -848,8 +878,10 @@ async function run() {
     const response = await fetch("/assay/batch", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body)
+      body: JSON.stringify(body),
+      signal: controller.signal
     });
+    if (runId !== state.runId) return;
     if (!response.ok) {
       let detail = "The server returned HTTP " + response.status + ".";
       try {
@@ -862,6 +894,7 @@ async function run() {
       throw new Error(detail);
     }
     const report = await response.json();
+    if (runId !== state.runId) return;
     renderReport(report, segments, body);
     elements.payloadNote.textContent =
       segments.length +
@@ -869,11 +902,16 @@ async function run() {
       " in this run. Click a group to jump to its spot in the payload.";
     return report;
   } catch (error) {
+    if (runId !== state.runId || (error && error.name === "AbortError")) return;
     clearReport();
     setStatus(error.message, "error");
   } finally {
-    elements.run.disabled = false;
-    elements.run.removeAttribute("aria-busy");
+    if (runId === state.runId) {
+      state.running = false;
+      state.runAbort = null;
+      elements.run.disabled = false;
+      elements.run.removeAttribute("aria-busy");
+    }
   }
 }
 
@@ -1215,6 +1253,7 @@ function formatPayload() {
 }
 
 function clearPayload() {
+  cancelRun();
   replaceEditorText("");
   clearReport();
   elements.payloadNote.textContent =
